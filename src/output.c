@@ -32,10 +32,6 @@
 
 #define LOG_TOPIC "output"
 
-static void output_handle_frame(struct wl_listener* l, void* data);
-static void output_handle_request_state(struct wl_listener* l, void* data);
-static void output_handle_destroy(struct wl_listener* l, void* data);
-
 struct Output* output_focused(void) {
     struct Window* w = window_focused();
     if (w != NULL && w->output != NULL && !w->output->removed) {
@@ -161,6 +157,102 @@ static void output_reassign_windows(struct Output* dying) {
 
     // Keyboard focus may have been on a now-hidden surface.
     seat_focus(NULL);
+}
+
+static bool output_wants_tearing(struct Output* out) {
+    if (server.tearing_control == NULL || server.overview_active
+        || server.locked)
+        return false;
+
+    struct Window* w = window_focused();
+    if (w == NULL || w->closed || !w->mapped || !w->fullscreen
+        || w->space_hidden || w->output != out) {
+        return false;
+    }
+
+    struct wlr_surface* s = window_wlr_surface(w);
+    if (s == NULL) return false;
+
+    return wlr_tearing_control_manager_v1_surface_hint_from_surface(
+               server.tearing_control, s
+           )
+        == WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC;
+}
+
+static void output_handle_frame(struct wl_listener* l, void* data) {
+    (void)data;
+
+    struct Output* out = wl_container_of(l, out, frame);
+
+    if (wm.layout_dirty) {
+        wm.layout_dirty = false;
+        layout_apply();
+        wallpaper_update_all();
+    }
+
+    if (server.overview_active) overview_tick();
+
+    wm_animation_tick_all();
+
+    // if (wm_animation_active()
+    //     && !wlr_scene_output_needs_frame(out->scene_output)) {
+    //     log_debug("frame: no damage while animating");
+    // }
+
+    if (!wlr_scene_output_needs_frame(out->scene_output)) return;
+
+    struct wlr_output_state state;
+    wlr_output_state_init(&state);
+
+    struct wlr_scene_output_state_options opts = {0};
+    if (!wlr_scene_output_build_state(out->scene_output, &state, &opts)) {
+        wlr_output_state_finish(&state);
+        log_warn("frame: build state failed");
+        return;
+    }
+
+    if (output_wants_tearing(out)) {
+        state.tearing_page_flip = true;
+        if (!wlr_output_test_state(out->wlr_output, &state)) {
+            state.tearing_page_flip = false;
+        }
+    }
+
+    const bool committed = wlr_output_commit_state(out->wlr_output, &state);
+    wlr_output_state_finish(&state);
+
+    if (committed) session_lock_output_committed(out);
+
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    wlr_scene_output_send_frame_done(out->scene_output, &now);
+
+    if (committed && (wm_animation_active() || server.overview_active)) {
+        wlr_output_schedule_frame(out->wlr_output);
+    }
+}
+
+static void output_handle_request_state(struct wl_listener* l, void* data) {
+    (void)l;
+
+    struct wlr_output_event_request_state* ev = data;
+    if (!wlr_output_commit_state(ev->output, ev->state)) return;
+
+    struct Output* out = output_from_wlr_output(ev->output);
+    if (out != NULL) {
+        output_update_geometry(out);
+        output_update_manager_config();
+    }
+
+    wm_mark_layout_dirty();
+    session_lock_update_geometry();
+}
+
+static void output_handle_destroy(struct wl_listener* l, void* data) {
+    (void)data;
+
+    struct Output* out = wl_container_of(l, out, destroy);
+    output_destroy(out);
 }
 
 void output_update_manager_config(void) {
@@ -296,96 +388,6 @@ void output_create(struct wlr_output* wlr_output) {
 #ifdef XWAYLAND
     xwayland_primary_update();
 #endif
-}
-
-static bool output_wants_tearing(struct Output* out) {
-    if (server.tearing_control == NULL || server.overview_active
-        || server.locked)
-        return false;
-
-    struct Window* w = window_focused();
-    if (w == NULL || w->closed || !w->mapped || !w->fullscreen
-        || w->space_hidden || w->output != out) {
-        return false;
-    }
-
-    struct wlr_surface* s = window_wlr_surface(w);
-    if (s == NULL) return false;
-
-    return wlr_tearing_control_manager_v1_surface_hint_from_surface(
-               server.tearing_control, s
-           )
-        == WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC;
-}
-
-static void output_handle_frame(struct wl_listener* l, void* data) {
-    (void)data;
-
-    struct Output* out = wl_container_of(l, out, frame);
-
-    if (wm.layout_dirty) {
-        wm.layout_dirty = false;
-        layout_apply();
-        wallpaper_update_all();
-    }
-
-    if (server.overview_active) overview_tick();
-
-    wm_animation_tick_all();
-
-    if (!wlr_scene_output_needs_frame(out->scene_output)) return;
-
-    struct wlr_output_state state;
-    wlr_output_state_init(&state);
-
-    struct wlr_scene_output_state_options opts = {0};
-    if (!wlr_scene_output_build_state(out->scene_output, &state, &opts)) {
-        wlr_output_state_finish(&state);
-        return;
-    }
-
-    if (output_wants_tearing(out)) {
-        state.tearing_page_flip = true;
-        if (!wlr_output_test_state(out->wlr_output, &state)) {
-            state.tearing_page_flip = false;
-        }
-    }
-
-    const bool committed = wlr_output_commit_state(out->wlr_output, &state);
-    wlr_output_state_finish(&state);
-
-    if (committed) session_lock_output_committed(out);
-
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    wlr_scene_output_send_frame_done(out->scene_output, &now);
-
-    if (committed && (wm_animation_active() || server.overview_active)) {
-        wlr_output_schedule_frame(out->wlr_output);
-    }
-}
-
-static void output_handle_request_state(struct wl_listener* l, void* data) {
-    (void)l;
-
-    struct wlr_output_event_request_state* ev = data;
-    if (!wlr_output_commit_state(ev->output, ev->state)) return;
-
-    struct Output* out = output_from_wlr_output(ev->output);
-    if (out != NULL) {
-        output_update_geometry(out);
-        output_update_manager_config();
-    }
-
-    wm_mark_layout_dirty();
-    session_lock_update_geometry();
-}
-
-static void output_handle_destroy(struct wl_listener* l, void* data) {
-    (void)data;
-
-    struct Output* out = wl_container_of(l, out, destroy);
-    output_destroy(out);
 }
 
 void output_destroy(struct Output* out) {
