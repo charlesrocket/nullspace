@@ -329,11 +329,9 @@ static void output_handle_frame(struct wl_listener* l, void* data) {
         wallpaper_update_all();
     }
 
-    if (server.overview_active) {
-        overview_tick();
-    } else {
-        wm_animation_tick_all();
-    }
+    if (server.overview_active) overview_tick();
+
+    wm_animation_tick_all();
 
     if (!wlr_scene_output_needs_frame(out->scene_output)) return;
 
