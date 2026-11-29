@@ -1395,10 +1395,12 @@ void window_create(struct wlr_xdg_toplevel* xdg_toplevel) {
 void window_destroy(struct Window* window) {
     if (wm.overview_focused == window) wm.overview_focused = NULL;
     if (window->closed) return;
-    if (window->mapped) window_do_unmap(window);
 
     window->closed = true;
 
+    dialog_detach(window);
+
+    if (window->mapped) window_do_unmap(window);
     if (window->xwayland_surface != NULL) window->xwayland_surface->data = NULL;
 
     struct Window* child;
