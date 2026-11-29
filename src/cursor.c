@@ -19,6 +19,7 @@
 #include <math.h>
 #include <nullspace/layouts.h>
 #include <pixman.h>
+#include <scenefx/types/wlr_scene.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>

@@ -16,6 +16,7 @@
 
 #include <ns-util.h>
 #include <nullspace/layouts.h>
+#include <scenefx/types/wlr_scene.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -24,6 +24,7 @@
 #include <wayland-server-core.h>
 #include <wayland-util.h>
 #include <wlr/types/wlr_ext_foreign_toplevel_list_v1.h>
+#include <wlr/types/wlr_ext_image_capture_source_v1.h>
 #include <wlr/types/wlr_foreign_toplevel_management_v1.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_subcompositor.h>
@@ -291,6 +292,18 @@ const char* window_app_id(const struct Window* window) {
     return window->app_id ? window->app_id : "";
 }
 
+struct Window*
+window_from_ext_handle(const struct wlr_ext_foreign_toplevel_handle_v1* h) {
+    if (h == NULL) return NULL;
+
+    struct Window* w;
+    wl_list_for_each(w, &wm.windows, link) {
+        if (!w->closed && w->foreign_handle == h) return w;
+    }
+
+    return NULL;
+}
+
 // Look up the window that owns a given toplevel (NULL when the toplevel has no
 // scene tree yet).
 static struct Window*
@@ -436,7 +449,7 @@ void window_apply_target(
 
     // Transients float over their parent, centred on the parent's TARGET.
     struct Window* parent = window_parent(w);
-    bool transient = (parent != NULL);
+    bool transient = (parent != NULL) && !w->fullscreen;
 
     if (!w->fullscreen) {
         if (!layouts_is_tiled(wm.layout) || transient) {
@@ -820,6 +833,68 @@ static void foreign_handle_update(struct Window* window) {
     );
 }
 
+static void capture_source_handle_destroy(struct wl_listener* l, void* data) {
+    (void)data;
+
+    struct Window* w = wl_container_of(l, w, capture_source_destroy);
+    wl_list_remove(&w->capture_source_destroy.link);
+    w->capture_source = NULL;
+}
+
+static void window_capture_release(struct Window* w) {
+    if (w->capture_scene == NULL) return;
+
+    wlr_scene_node_destroy(&w->capture_scene->tree.node);
+    w->capture_scene = NULL;
+
+    if (w->capture_source != NULL) {
+        wl_list_remove(&w->capture_source_destroy.link);
+        w->capture_source = NULL;
+    }
+}
+
+struct wlr_ext_image_capture_source_v1* window_capture_source(struct Window* w
+) {
+    if (w == NULL || w->closed || !w->mapped) return NULL;
+    if (w->capture_source != NULL) return w->capture_source;
+
+    struct wlr_scene* scene = wlr_scene_create();
+    if (scene == NULL) return NULL;
+
+    struct wlr_scene_tree* tree = NULL;
+#ifdef XWAYLAND
+    if (w->is_xwayland) {
+        struct wlr_surface* surface = window_wlr_surface(w);
+        if (surface != NULL) {
+            tree = wlr_scene_subsurface_tree_create(&scene->tree, surface);
+        }
+    } else
+#endif
+    {
+        tree =
+            wlr_scene_xdg_surface_create(&scene->tree, w->xdg_toplevel->base);
+    }
+
+    struct wlr_ext_image_capture_source_v1* src = NULL;
+    if (tree != NULL) {
+        src = wlr_ext_image_capture_source_v1_create_with_scene_node(
+            &tree->node, server.event_loop, server.allocator, server.renderer
+        );
+    }
+
+    if (src == NULL) {
+        wlr_scene_node_destroy(&scene->tree.node);
+        return NULL;
+    }
+
+    w->capture_scene = scene;
+    w->capture_source = src;
+    w->capture_source_destroy.notify = capture_source_handle_destroy;
+    wl_signal_add(&src->events.destroy, &w->capture_source_destroy);
+
+    return src; // cached per window, released on unmap
+}
+
 static void window_apply_rules(struct Window* window) {
     if (window == NULL || window->closed || window->rules_applied) return;
     window->rules_applied = true;
@@ -953,6 +1028,7 @@ static void window_do_unmap(struct Window* window) {
 
     wlr_handle_destroy(window);
     foreign_handle_destroy(window);
+    window_capture_release(window);
 
     wlr_scene_node_set_enabled(&window->scene_tree->node, false);
     wlr_scene_node_set_enabled(&window->popup_tree->node, false);
@@ -1236,8 +1312,6 @@ void window_create(struct wlr_xdg_toplevel* xdg_toplevel) {
     window->space =
         window->output ? window->output->current_space : WINDOW_SPACE_UNSET;
 
-    wl_signal_add(&xdg_toplevel->events.set_parent, &window->set_parent);
-
     struct wlr_scene_tree* parent = layer_for_layout(wm.layout);
     window->scene_tree =
         wlr_scene_xdg_surface_create(parent, xdg_toplevel->base);
@@ -1311,6 +1385,7 @@ void window_create(struct wlr_xdg_toplevel* xdg_toplevel) {
     wl_signal_add(&xdg_toplevel->events.set_title, &window->set_title);
     window->set_app_id.notify = window_handle_set_app_id;
     wl_signal_add(&xdg_toplevel->events.set_app_id, &window->set_app_id);
+    wl_signal_add(&xdg_toplevel->events.set_parent, &window->set_parent);
 
     wl_list_init(&window->focus_link);
     wl_list_init(&window->minimized_link);

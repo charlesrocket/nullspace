@@ -16,6 +16,7 @@
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_cursor_shape_v1.h>
 #include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_export_dmabuf_v1.h>
 #include <wlr/types/wlr_ext_workspace_v1.h>
 #include <wlr/types/wlr_keyboard_shortcuts_inhibit_v1.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
@@ -75,6 +76,8 @@ struct Server {
 
     struct wlr_xdg_activation_v1* xdg_activation;
     struct wlr_xdg_shell* xdg_shell;
+    struct wlr_xdg_foreign_registry* xdg_foreign_registry;
+    struct wlr_xdg_foreign_v2* xdg_foreign;
     struct wlr_xdg_system_bell_v1* system_bell;
     struct wlr_xdg_decoration_manager_v1* xdg_decoration;
 
@@ -82,6 +85,7 @@ struct Server {
 
     struct wlr_output_manager_v1* output_manager;
     struct wlr_xdg_output_manager_v1* xdg_output_manager;
+    struct wlr_export_dmabuf_manager_v1* export_dmabuf_manager;
     struct wlr_security_context_manager_v1* security_context_manager;
     struct wlr_content_type_manager_v1* content_type_manager;
     struct wlr_output_power_manager_v1* output_power_manager;
@@ -109,6 +113,8 @@ struct Server {
         ext_output_image_capture_source_manager;
     struct wlr_keyboard_shortcuts_inhibit_manager_v1*
         keyboard_shortcuts_inhibit;
+    struct wlr_ext_foreign_toplevel_image_capture_source_manager_v1*
+        ext_toplevel_capture_manager;
 
 #ifdef XWAYLAND
     struct wlr_xwayland* xwayland;
@@ -124,7 +130,8 @@ struct Server {
         cursor_hold_end, cursor_touch_down, cursor_touch_up,
         cursor_touch_motion, cursor_touch_frame, cursor_touch_cancel,
         new_shortcuts_inhibitor, rel_pointer_use, vk_use, vp_use, wlr_dc_use,
-        ext_dc_use, ext_capture_session_use, system_bell_ring;
+        ext_dc_use, ext_capture_session_use, system_bell_ring,
+        ext_toplevel_capture_request, ext_output_capture_request;
 
     struct wl_list keyboards, outputs;
 

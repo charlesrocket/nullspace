@@ -21,9 +21,11 @@
 #include "wallpaper.h"
 #include "window.h"
 
+#include <limits.h>
 #include <nullspace-controller-v1-protocol.h>
 #include <scenefx/render/fx_renderer/fx_renderer.h>
 #include <scenefx/types/fx/clipped_region.h>
+#include <scenefx/types/wlr_scene.h>
 #include <spawn.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -65,7 +67,6 @@
 #include <wlr/types/wlr_primary_selection_v1.h>
 #include <wlr/types/wlr_relative_pointer_v1.h>
 #include <wlr/types/wlr_scene.h>
-#include <wlr/types/wlr_screencopy_v1.h>
 #include <wlr/types/wlr_security_context_v1.h>
 #include <wlr/types/wlr_server_decoration.h>
 #include <wlr/types/wlr_session_lock_v1.h>
@@ -77,6 +78,8 @@
 #include <wlr/types/wlr_virtual_pointer_v1.h>
 #include <wlr/types/wlr_xdg_activation_v1.h>
 #include <wlr/types/wlr_xdg_decoration_v1.h>
+#include <wlr/types/wlr_xdg_foreign_registry.h>
+#include <wlr/types/wlr_xdg_foreign_v2.h>
 #include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_system_bell_v1.h>
 #include <wlr/util/log.h>
@@ -326,24 +329,87 @@ static void handle_ext_data_control_use(struct wl_listener* l, void* data) {
     }
 }
 
-static void
-handle_image_copy_capture_session_use(struct wl_listener* l, void* data) {
-    (void)l;
-
-    struct wlr_ext_image_copy_capture_session_v1* session = data;
-    if (security_check_use(
-            wl_resource_get_client(session->resource), PERM_SCREENCOPY
-        )
-        != DEC_ALLOW) {
-        wl_resource_destroy(session->resource);
-    }
-}
-
 static void handle_system_bell_ring(struct wl_listener* l, void* data) {
     (void)l;
     (void)data;
 
     wm_bell_ring();
+}
+
+static const char* const capture_classes[] = {
+    "ext_image_copy_capture_session_v1",
+    "zwlr_export_dmabuf_frame_v1",
+};
+
+struct ClientHook {
+    struct wl_listener resource_created;
+    struct wl_listener destroy;
+};
+
+static struct wl_listener client_created;
+
+static void handle_resource_created(struct wl_listener* l, void* data) {
+    (void)l;
+
+    struct wl_resource* res = data;
+    const char* cls = wl_resource_get_class(res);
+
+    for (size_t i = 0; i < sizeof(capture_classes) / sizeof(capture_classes[0]);
+         i++) {
+        if (strcmp(cls, capture_classes[i]) != 0) continue;
+
+        // The creating handler is still running: never destroy here.
+        if (security_check_use(wl_resource_get_client(res), PERM_SCREENCOPY)
+            != DEC_ALLOW) {
+            defer_resource_destroy(res);
+        }
+
+        return;
+    }
+}
+
+static void client_hook_destroy(struct wl_listener* l, void* data) {
+    (void)data;
+
+    struct ClientHook* h = wl_container_of(l, h, destroy);
+    wl_list_remove(&h->resource_created.link);
+    wl_list_remove(&h->destroy.link);
+    free(h);
+}
+
+static void handle_client_created(struct wl_listener* l, void* data) {
+    (void)l;
+
+    struct wl_client* client = data;
+    struct ClientHook* h = calloc(1, sizeof(*h));
+    if (h == NULL) {
+        wl_client_post_no_memory(client);
+        return;
+    }
+
+    h->resource_created.notify = handle_resource_created;
+    wl_client_add_resource_created_listener(client, &h->resource_created);
+    h->destroy.notify = client_hook_destroy;
+    wl_client_add_destroy_listener(client, &h->destroy);
+}
+
+static void handle_toplevel_capture_request(struct wl_listener* l, void* data) {
+    (void)l;
+
+    struct wlr_ext_foreign_toplevel_image_capture_source_manager_v1_request*
+        req = data;
+
+    struct wlr_ext_image_capture_source_v1* src =
+        window_capture_source(window_from_ext_handle(req->toplevel_handle));
+
+    if (src == NULL) {
+        wl_client_post_no_memory(req->client);
+        return;
+    }
+
+    wlr_ext_foreign_toplevel_image_capture_source_manager_v1_request_accept(
+        req, src
+    );
 }
 
 int server_init(struct wl_display* display) {
@@ -354,6 +420,9 @@ int server_init(struct wl_display* display) {
 
     wl_list_init(&inhibitors);
     wl_list_init(&shortcuts_inhibitors);
+
+    client_created.notify = handle_client_created;
+    wl_display_add_client_created_listener(display, &client_created);
 
     server.backend = wlr_backend_autocreate(server.event_loop, &server.session);
     if (server.backend == NULL) {
@@ -381,7 +450,7 @@ int server_init(struct wl_display* display) {
 
     server.compositor = wlr_compositor_create(display, 6, server.renderer);
     if (server.compositor == NULL) {
-        log_err("Failed to create compositor");
+        log_err("Compositor init failed");
         return -1;
     }
 
@@ -389,7 +458,7 @@ int server_init(struct wl_display* display) {
         wlr_security_context_manager_v1_create(display);
 
     if (server.security_context_manager == NULL) {
-        log_err("Failed to create security-context manager");
+        log_err("Security context manager init failed");
         return -1;
     }
 
@@ -441,7 +510,7 @@ int server_init(struct wl_display* display) {
             &server.ext_dc_use
         );
     } else {
-        log_warn("ext-data-control manager unavailable");
+        log_warn("Data control extension unavailable");
     }
 
     {
@@ -449,6 +518,7 @@ int server_init(struct wl_display* display) {
             wlr_fractional_scale_manager_v1_create(display, 1);
         security_sandbox_add(f ? f->global : NULL);
     }
+
     {
         struct wlr_viewporter* v = wlr_viewporter_create(display);
         security_sandbox_add(v ? v->global : NULL);
@@ -491,7 +561,7 @@ int server_init(struct wl_display* display) {
     server.xdg_output_manager =
         wlr_xdg_output_manager_v1_create(display, server.output_layout);
     if (server.xdg_output_manager == NULL) {
-        log_err("Failed to create xdg-output manager");
+        log_err("XDG-output manager init failed");
         return -1;
     }
 
@@ -538,11 +608,24 @@ int server_init(struct wl_display* display) {
 
     server.xdg_shell = wlr_xdg_shell_create(display, 6);
     if (server.xdg_shell == NULL) {
-        log_err("Failed to create xdg-shell");
+        log_err("XDG-shell init failed");
         return -1;
     }
 
     security_sandbox_add(server.xdg_shell->global);
+
+    server.xdg_foreign_registry = wlr_xdg_foreign_registry_create(display);
+    if (server.xdg_foreign_registry == NULL) {
+        log_err("XDG-foreign-registry init failed");
+        return -1;
+    }
+
+    server.xdg_foreign =
+        wlr_xdg_foreign_v2_create(display, server.xdg_foreign_registry);
+    if (server.xdg_foreign == NULL) {
+        log_err("XDG-foreign-v2 init failed");
+        return -1;
+    }
 
     server.new_xdg_toplevel.notify = handle_new_xdg_toplevel;
     wl_signal_add(
@@ -554,7 +637,7 @@ int server_init(struct wl_display* display) {
 
     server.xdg_decoration = wlr_xdg_decoration_manager_v1_create(display);
     if (server.xdg_decoration == NULL) {
-        log_err("Failed to create xdg-decoration manager");
+        log_err("XDG-decoration init failed");
         return -1;
     }
 
@@ -568,7 +651,7 @@ int server_init(struct wl_display* display) {
 
     server.seat = wlr_seat_create(display, "default");
     if (server.seat == NULL) {
-        log_err("Failed to create seat");
+        log_err("Seat init failed");
         return -1;
     }
 
@@ -576,7 +659,7 @@ int server_init(struct wl_display* display) {
 
     server.cursor = wlr_cursor_create();
     if (server.cursor == NULL) {
-        log_err("Failed to create cursor");
+        log_err("Cursor init failed");
         return -1;
     }
 
@@ -587,7 +670,7 @@ int server_init(struct wl_display* display) {
 
     server.cursor_mgr = wlr_xcursor_manager_create(NULL, cursor_size);
     if (server.cursor_mgr == NULL) {
-        log_err("Failed to create xcursor manager");
+        log_err("Xcursor init failed");
         return -1;
     }
 
@@ -686,14 +769,14 @@ int server_init(struct wl_display* display) {
     wl_list_init(&server.keyboards);
 
     if (!ext_workspace_init(display)) {
-        log_warn("ext-workspace unavailable");
+        log_warn("Workspace extension unavailable");
     } else {
         PROTECT(server.workspace_manager, PERM_NONE);
     }
 
     server.layer_shell = wlr_layer_shell_v1_create(display, 5);
     if (server.layer_shell == NULL) {
-        log_err("Failed to create layer-shell global");
+        log_err("Layer-shell init failed");
         return -1;
     }
 
@@ -714,7 +797,7 @@ int server_init(struct wl_display* display) {
     server.cursor_shape_manager =
         wlr_cursor_shape_manager_v1_create(display, 1);
     if (server.cursor_shape_manager == NULL) {
-        log_err("Failed to create cursor-shape manager");
+        log_err("Cursor shape init failed");
         return -1;
     }
 
@@ -755,37 +838,47 @@ int server_init(struct wl_display* display) {
 
     server.output_power_manager = wlr_output_power_manager_v1_create(display);
     if (server.output_power_manager == NULL) {
-        log_err("Failed to create output-power manager");
+        log_err("Output power manager init failed");
         return -1;
     }
 
     PROTECT(server.output_power_manager, PERM_NONE);
+
     server.output_power_set_mode.notify = handle_output_power_set_mode;
     wl_signal_add(
         &server.output_power_manager->events.set_mode,
         &server.output_power_set_mode
     );
 
+    server.export_dmabuf_manager = wlr_export_dmabuf_manager_v1_create(display);
     server.ext_image_copy_capture_manager =
         wlr_ext_image_copy_capture_manager_v1_create(display, 1);
-    PROTECT(server.ext_image_copy_capture_manager, PERM_SCREENCOPY);
-    if (server.ext_image_copy_capture_manager != NULL) {
-        server.ext_capture_session_use.notify =
-            handle_image_copy_capture_session_use;
-        wl_signal_add(
-            &server.ext_image_copy_capture_manager->events.new_session,
-            &server.ext_capture_session_use
-        );
-    }
-
     server.ext_output_image_capture_source_manager =
         wlr_ext_output_image_capture_source_manager_v1_create(display, 1);
-    if (server.ext_output_image_capture_source_manager != NULL) {
-        PROTECT(
-            server.ext_output_image_capture_source_manager, PERM_SCREENCOPY
+    server.ext_toplevel_capture_manager =
+        wlr_ext_foreign_toplevel_image_capture_source_manager_v1_create(
+            display, 1
+        );
+
+    PROTECT(server.export_dmabuf_manager, PERM_SCREENCOPY);
+    PROTECT(server.ext_image_copy_capture_manager, PERM_SCREENCOPY);
+    PROTECT(server.ext_output_image_capture_source_manager, PERM_SCREENCOPY);
+    PROTECT(server.ext_toplevel_capture_manager, PERM_SCREENCOPY);
+
+    if (server.ext_image_copy_capture_manager == NULL
+        || server.ext_output_image_capture_source_manager == NULL) {
+        log_warn("Output capture unavailable");
+    }
+
+    if (server.ext_toplevel_capture_manager != NULL) {
+        server.ext_toplevel_capture_request.notify =
+            handle_toplevel_capture_request;
+        wl_signal_add(
+            &server.ext_toplevel_capture_manager->events.new_request,
+            &server.ext_toplevel_capture_request
         );
     } else {
-        log_warn("Output image capture source manager unavailable");
+        log_warn("Toplevel capture unavailable");
     }
 
     server.virtual_keyboard_manager =
@@ -844,7 +937,7 @@ int server_init(struct wl_display* display) {
 
     server.idle_inhibit_manager = wlr_idle_inhibit_v1_create(display);
     if (server.idle_inhibit_manager == NULL) {
-        log_err("Failed to create idle-inhibit manager");
+        log_err("Idle inhibit init failed");
         return -1;
     }
 
@@ -875,7 +968,7 @@ int server_init(struct wl_display* display) {
 
     server.xdg_activation = wlr_xdg_activation_v1_create(display);
     if (server.xdg_activation == NULL) {
-        log_err("Failed to create xdg-activation global");
+        log_err("XDG-activation init failed");
         return -1;
     }
 
@@ -947,8 +1040,8 @@ void server_detach_listeners(void) {
         wl_list_remove(&server.ext_dc_use.link);
     }
 
-    if (server.ext_capture_session_use.link.prev != NULL) {
-        wl_list_remove(&server.ext_capture_session_use.link);
+    if (server.ext_toplevel_capture_manager != NULL) {
+        wl_list_remove(&server.ext_toplevel_capture_request.link);
     }
 
     if (server.keyboard_shortcuts_inhibit != NULL) {
@@ -958,6 +1051,8 @@ void server_detach_listeners(void) {
     if (server.system_bell != NULL) {
         wl_list_remove(&server.system_bell_ring.link);
     }
+
+    wl_list_remove(&client_created.link);
 
     activation_finish();
     window_dialog_finish();

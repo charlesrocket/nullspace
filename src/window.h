@@ -25,7 +25,7 @@ struct Window {
         wlr_request_activate, wlr_request_close, request_resize,
         request_maximize, request_fullscreen, request_minimize, set_title,
         set_app_id, ov_scale_commit, dialog_set_modal, dialog_destroy,
-        set_parent;
+        set_parent, capture_source_destroy;
 
 #ifdef XWAYLAND
     struct wl_listener xw_map, xw_unmap, xw_destroy, xw_request_configure,
@@ -59,6 +59,8 @@ struct Window {
     struct wlr_scene_tree* saved_parent_tree;
     struct wlr_scene_tree* scene_tree;
     struct wlr_scene_tree* popup_tree;
+    struct wlr_scene* capture_scene;
+    struct wlr_ext_image_capture_source_v1* capture_source;
 
     uint64_t id;
     char *title, *app_id;
@@ -143,6 +145,9 @@ struct Window* window_at(
     double lx, double ly, struct wlr_surface** surface, double* sx, double* sy
 );
 
+struct Window*
+window_from_ext_handle(const struct wlr_ext_foreign_toplevel_handle_v1* h);
+
 bool window_is_transient(const struct Window* window);
 
 struct wlr_surface* window_wlr_surface(const struct Window* window);
@@ -153,3 +158,4 @@ void window_dialog_init(struct wl_display* display);
 void window_dialog_finish(void);
 bool window_is_modal(const struct Window* w);
 struct Window* window_modal_target(struct Window* w);
+struct wlr_ext_image_capture_source_v1* window_capture_source(struct Window* w);
