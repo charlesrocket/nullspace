@@ -4,9 +4,9 @@
 #include "cursor.h"
 #include "layout/param.h"
 #include "manager.h"
-#include "node/text.h"
 #include "seat.h"
 #include "server.h"
+#include "text.h"
 #include "window.h"
 
 #include <dev/evdev/input-event-codes.h>

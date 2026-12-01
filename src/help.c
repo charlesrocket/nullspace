@@ -2,10 +2,10 @@
 
 #include "actions.h"
 #include "config.h"
-#include "node/text.h"
 #include "output.h"
 #include "seat.h"
 #include "server.h"
+#include "text.h"
 
 #include <scenefx/types/fx/clipped_region.h>
 #include <scenefx/types/wlr_scene.h>

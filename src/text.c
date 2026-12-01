@@ -37,6 +37,7 @@ static bool cairo_buffer_begin_data_ptr_access(
     uint32_t* format, size_t* stride
 ) {
     (void)flags;
+
     struct cairo_buffer* buf = wl_container_of(wlr_buffer, buf, base);
     *data = buf->data;
     *format = DRM_FORMAT_ARGB8888;

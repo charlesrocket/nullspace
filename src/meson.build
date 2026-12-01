@@ -8,7 +8,7 @@ src_files = files(
   'layout/param.c',
   'layout/vertical.c',
   'layout/horizontal.c',
-  'node/text.c',
+  'text.c',
   'activation.c',
   'popup.c',
   'window.c',
