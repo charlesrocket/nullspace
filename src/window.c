@@ -714,7 +714,11 @@ static void wlr_handle_request_activate(struct wl_listener* l, void* data) {
 
     struct Window* window = wl_container_of(l, window, wlr_request_activate);
     if (window->closed) return;
-    if (window->space_hidden) wm_switch_space(window->space);
+
+    if (window->space_hidden) {
+        struct Output* out = window->output ? window->output : output_focused();
+        if (out != NULL) wm_switch_space_on(out, window->space);
+    }
 
     seat_focus(window);
 }
@@ -1891,7 +1895,12 @@ static void xw_handle_request_activate(struct wl_listener* l, void* data) {
 
     struct Window* window = wl_container_of(l, window, xw_request_activate);
     if (window->closed) return;
-    if (window->space_hidden) wm_switch_space(window->space);
+
+    if (window->space_hidden) {
+        struct Output* out = window->output ? window->output : output_focused();
+        if (out != NULL) wm_switch_space_on(out, window->space);
+    }
+
     seat_focus(window);
 }
 
