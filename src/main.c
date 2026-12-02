@@ -135,6 +135,7 @@ int main(int argc, char* argv[]) {
     struct wl_event_loop* loop = wl_display_get_event_loop(display);
     wl_event_loop_add_signal(loop, SIGTERM, on_term, display);
     wl_event_loop_add_signal(loop, SIGINT, on_term, display);
+    wl_event_loop_add_signal(loop, SIGHUP, on_term, display);
 
     setenv("XDG_SESSION_TYPE", "wayland", 0);
     setenv("XDG_SESSION_DESKTOP", "Nullspace", 0);
