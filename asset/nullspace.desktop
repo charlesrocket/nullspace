@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Nullspace
-Comment=A tiling Wayland compositor
+Comment=A fluid Wayland compositor
 Exec=nullspace-start
 Type=Application
 DesktopNames=nullspace;wlroots
