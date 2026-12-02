@@ -420,7 +420,11 @@ static bool closing_step(void) {
 
         if (done) {
             w->saved_parent_tree = NULL;
-            if (vis) deco_set_visible(w, true);
+
+            if (vis) {
+                window_resync_clip(w);
+                deco_set_visible(w, true);
+            }
         }
     }
 
@@ -503,6 +507,8 @@ void overview_enter(void) {
     struct Window* w;
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_visible(w)) continue;
+
+        window_save_geometry(w);
 
         w->saved_parent_tree = w->scene_tree->node.parent;
         w->anim.running = false;
@@ -613,6 +619,8 @@ void overview_exit(void) {
 
         w->ov_scale = w->ov_scale_from = w->ov_scale_to = 1.0f;
         scale_window(w, 1.0);
+        window_resync_clip(w);
+
         w->x = HIDDEN_POS_X;
         wlr_scene_node_set_position(&w->scene_tree->node, HIDDEN_POS_X, w->y);
 
@@ -621,6 +629,11 @@ void overview_exit(void) {
                 &w->popup_tree->node, HIDDEN_POS_X, w->y
             );
         }
+    }
+
+    wl_list_for_each(w, &wm.windows, link) {
+        if (!ov_managed(w)) continue;
+        window_restore_geometry(w);
     }
 
     wm_mark_layout_dirty();
@@ -951,6 +964,7 @@ void overview_window_destroy(struct Window* window) {
     }
 
     window->saved_parent_tree = NULL;
+    window->snap_valid = false;
     window->ov_scale = 0.0f;
 
     if (drag_window == window) {

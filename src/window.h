@@ -67,17 +67,18 @@ struct Window {
 
     struct NodeTag node_tag;
 
-    int32_t max_saved_x, max_saved_y, // maximized saved
-        max_saved_w, max_saved_h,     //
-        saved_x, saved_y,             // regular saved
-        fs_x, fs_y, fs_w, fs_h,       // floating
-        x, y, width, height,          // regular
-        prop_w, prop_h,               //
-        reveal_dir, hide_dir,         //
-        last_tl, last_tr, last_bl,    //
-        last_br,                      //
-        overview_x, overview_y,       // control
-        overview_w, overview_h,       //
+    int32_t max_saved_x, max_saved_y,   // maximized saved
+        max_saved_w, max_saved_h,       //
+        saved_x, saved_y,               // regular saved
+        snap_x, snap_y, snap_w, snap_h, // overview snapshot
+        fs_x, fs_y, fs_w, fs_h,         // floating
+        x, y, width, height,            // regular
+        prop_w, prop_h,                 //
+        reveal_dir, hide_dir,           //
+        last_tl, last_tr, last_bl,      //
+        last_br,                        //
+        overview_x, overview_y,         // control
+        overview_w, overview_h,         //
         ov_target_x, ov_target_y, ov_from_x, ov_from_y;
 
     float size_per, // tiled size weight
@@ -91,7 +92,7 @@ struct Window {
     bool initial_configure_sent, maximized, rules_applied, pending_icon_cleared,
         decoration_state_set, prop_valid, pos_valid, has_target, closed, mapped,
         fullscreen, space_hidden, minimized, blur_enabled, ov_scale_hooked,
-        skip_next_anim;
+        skip_next_anim, snap_valid;
 
 #ifdef XWAYLAND
     bool is_xwayland,
@@ -116,6 +117,9 @@ void window_set_activated(struct Window* window, bool activated);
 void window_set_maximized(struct Window* window, bool maximized);
 void window_toggle_maximized(struct Window* window);
 void window_clear_clip(struct Window* window);
+void window_resync_clip(struct Window* window);
+void window_save_geometry(struct Window* window);
+void window_restore_geometry(struct Window* window);
 void window_apply_target(
     struct Window* w, int32_t nx, int32_t ny, int32_t nw, int32_t nh
 );

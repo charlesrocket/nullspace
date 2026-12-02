@@ -373,6 +373,28 @@ struct Window* window_modal_target(struct Window* w) {
     return w;
 }
 
+static bool window_logical_box(
+    const struct Window* w, int32_t* x, int32_t* y, int32_t* ww, int32_t* hh
+) {
+    if (w->has_target) {
+        *x = w->target_box.x;
+        *y = w->target_box.y;
+        *ww = w->target_box.width;
+        *hh = w->target_box.height;
+        return true;
+    }
+
+    if (w->pos_valid && w->width > 0 && w->height > 0) {
+        *x = w->x;
+        *y = w->y;
+        *ww = w->width;
+        *hh = w->height;
+        return true;
+    }
+
+    return false;
+}
+
 static void dialog_detach(struct Window* w) {
     if (w->xdg_dialog == NULL) return;
     wl_list_remove(&w->dialog_set_modal.link);
@@ -438,6 +460,52 @@ void window_dialog_finish(void) {
     if (!dialog_initialized) return;
     wl_list_remove(&new_dialog_listener.link);
     dialog_initialized = false;
+}
+
+void window_resync_clip(struct Window* window) {
+    if (window == NULL || window->closed || window->scene_tree == NULL) return;
+
+#ifdef XWAYLAND
+    if (window->is_xwayland) {
+        window_clear_clip(window);
+        return;
+    }
+#endif
+    wlr_scene_subsurface_tree_set_clip(&window->scene_tree->node, NULL);
+
+    if (window->anim.running && window->anim.type == ANIM_MOVE) {
+        window_set_clip(
+            window, window->anim.current.width, window->anim.current.height
+        );
+    } else {
+        window_clear_clip(window);
+    }
+}
+
+void window_save_geometry(struct Window* w) {
+    if (w == NULL || w->closed || w->fullscreen || w->space_hidden) return;
+    if (layouts_is_tiled(wm.layout)) return;
+
+    int32_t x, y, ww, hh;
+    if (!window_logical_box(w, &x, &y, &ww, &hh)) return;
+
+    w->snap_x = x;
+    w->snap_y = y;
+    w->snap_w = ww;
+    w->snap_h = hh;
+    w->snap_valid = true;
+}
+
+void window_restore_geometry(struct Window* w) {
+    if (w == NULL || !w->snap_valid) return;
+    w->snap_valid = false;
+
+    if (w->closed || w->space_hidden) return;
+    if (layouts_is_tiled(wm.layout) || window_is_transient(w)) return;
+
+    w->has_target = false;
+    w->anim.running = false;
+    window_apply_target(w, w->snap_x, w->snap_y, w->snap_w, w->snap_h);
 }
 
 void window_apply_target(
