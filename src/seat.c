@@ -226,7 +226,7 @@ static void resize_mode_toggle(void) {
 
     struct Window* w = window_focused();
     if (w == NULL || w->closed || !w->mapped || w->space_hidden) return;
-    if (w->fullscreen) return;
+    if (w->fullscreen || w->maximized) return;
 
     int32_t bw = w->prop_valid ? w->prop_w : w->width;
     int32_t bh = w->prop_valid ? w->prop_h : w->height;
@@ -319,7 +319,8 @@ static bool apply_mfact_pixels(int32_t px_delta, bool vertical) {
 
 static void resize_mode_adjust(int32_t dx, int32_t dy) {
     struct Window* w = resize_mode.window;
-    if (w == NULL || w->closed || !w->mapped || w->space_hidden) {
+    if (w == NULL || w->closed || !w->mapped || w->maximized
+        || w->space_hidden) {
         resize_mode_exit();
         return;
     }

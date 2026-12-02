@@ -103,6 +103,7 @@ void window_create(struct wlr_xdg_toplevel* xdg_toplevel);
 void window_destroy(struct Window* window);
 void window_close(struct Window* window);
 void window_raise(struct Window* window);
+void window_activate(struct Window* window);
 void window_reparent(struct Window* window, bool to_float);
 void window_update_corners(struct Window* window);
 void window_icon_set_pending(struct Window* w, struct Icon* icon);

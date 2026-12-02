@@ -566,7 +566,7 @@ static void send_grabbed_motion(void) {
 
 static uint32_t edge_zone(struct Window* w, double cx, double cy) {
     if (w == NULL || w->closed || !w->mapped || w->space_hidden) return 0;
-    if (w->fullscreen || layouts_is_tiled(wm.layout)) return 0;
+    if (w->fullscreen || w->maximized || layouts_is_tiled(wm.layout)) return 0;
     if (w->width <= 0 || w->height <= 0) return 0;
 
     int32_t x0 = w->x, y0 = w->y;

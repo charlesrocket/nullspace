@@ -586,23 +586,18 @@ void window_set_maximized(struct Window* window, bool maximized) {
     if (window->maximized == maximized) return;
 
     if (maximized) {
-        if (window->pos_valid) {
-            window->max_saved_x = window->x;
-            window->max_saved_y = window->y;
-            window->max_saved_w = window->width;
-            window->max_saved_h = window->height;
-        } else if (window->has_target) {
-            window->max_saved_x = window->target_box.x;
-            window->max_saved_y = window->target_box.y;
-            window->max_saved_w = window->target_box.width;
-            window->max_saved_h = window->target_box.height;
-        } else {
-            window->max_saved_x = 0;
-            window->max_saved_y = 0;
-            window->max_saved_w = window->width > 0 ? window->width : 100;
-            window->max_saved_h = window->height > 0 ? window->height : 100;
+        struct wlr_box ua;
+        if (window_usable_area(window, &ua)) {
+            window_apply_target(window, ua.x, ua.y, ua.width, ua.height);
         }
+    } else {
+        window_apply_target(
+            window, window->max_saved_x, window->max_saved_y,
+            window->max_saved_w, window->max_saved_h
+        );
     }
+
+    wm_mark_layout_dirty();
 
     window->maximized = maximized;
 
@@ -633,9 +628,19 @@ void window_set_maximized(struct Window* window, bool maximized) {
     wm_mark_layout_dirty();
 }
 
+static bool window_request_maximize(struct Window* w, bool maximized) {
+    if (w == NULL || w->closed || w->space_hidden
+        || layouts_is_tiled(wm.layout)) {
+        return false;
+    }
+
+    window_set_maximized(w, maximized);
+    return true;
+}
+
 void window_toggle_maximized(struct Window* window) {
-    if (window == NULL || window->closed) return;
-    window_set_maximized(window, !window->maximized);
+    if (window == NULL) return;
+    window_request_maximize(window, !window->maximized);
 }
 
 void window_set_fullscreen(struct Window* window, bool fullscreen) {
@@ -709,11 +714,14 @@ void window_set_fullscreen(struct Window* window, bool fullscreen) {
     wm_mark_layout_dirty();
 }
 
-static void wlr_handle_request_activate(struct wl_listener* l, void* data) {
-    (void)data;
+void window_activate(struct Window* window) {
+    if (window == NULL || window->closed || !window->mapped) return;
+    if (server.locked) return;
 
-    struct Window* window = wl_container_of(l, window, wlr_request_activate);
-    if (window->closed) return;
+    if (window->minimized) {
+        wm_restore_window(window);
+        return;
+    }
 
     if (window->space_hidden) {
         struct Output* out = window->output ? window->output : output_focused();
@@ -721,6 +729,14 @@ static void wlr_handle_request_activate(struct wl_listener* l, void* data) {
     }
 
     seat_focus(window);
+    window_raise(window);
+}
+
+static void wlr_handle_request_activate(struct wl_listener* l, void* data) {
+    (void)data;
+
+    struct Window* window = wl_container_of(l, window, wlr_request_activate);
+    window_activate(window);
 }
 
 static void wlr_handle_request_close(struct wl_listener* l, void* data) {
@@ -1173,7 +1189,17 @@ static void window_handle_request_maximize(struct wl_listener* l, void* data) {
 
     struct Window* window = wl_container_of(l, window, request_maximize);
     struct wlr_xdg_surface* surf = window->xdg_toplevel->base;
-    if (surf->initialized) { wlr_xdg_surface_schedule_configure(surf); }
+    if (!surf->initialized) return;
+
+    window_request_maximize(window, window->xdg_toplevel->requested.maximized);
+    wlr_xdg_surface_schedule_configure(surf); // protocol requires an ack
+}
+
+static void window_handle_request_minimize(struct wl_listener* l, void* data) {
+    (void)data;
+
+    struct Window* window = wl_container_of(l, window, request_minimize);
+    wm_minimize_window(window);
 }
 
 static void
@@ -1183,11 +1209,6 @@ window_handle_request_fullscreen(struct wl_listener* l, void* data) {
     struct Window* window = wl_container_of(l, window, request_fullscreen);
     if (!window->xdg_toplevel->base->initialized) return;
     window_set_fullscreen(window, window->xdg_toplevel->requested.fullscreen);
-}
-
-static void window_handle_request_minimize(struct wl_listener* l, void* data) {
-    (void)l;
-    (void)data;
 }
 
 static void window_handle_set_title(struct wl_listener* l, void* data) {
@@ -1865,18 +1886,6 @@ static void xw_handle_request_resize(struct wl_listener* l, void* data) {
     }
 }
 
-static void xw_handle_request_maximize(struct wl_listener* l, void* data) {
-    (void)data;
-
-    struct Window* window = wl_container_of(l, window, xw_request_maximize);
-
-    if (window->xwayland_surface) {
-        wlr_xwayland_surface_set_maximized(
-            window->xwayland_surface, false, false
-        );
-    }
-}
-
 static void xw_handle_request_fullscreen(struct wl_listener* l, void* data) {
     (void)data;
 
@@ -1885,23 +1894,33 @@ static void xw_handle_request_fullscreen(struct wl_listener* l, void* data) {
     window_set_fullscreen(window, window->xwayland_surface->fullscreen);
 }
 
-static void xw_handle_request_minimize(struct wl_listener* l, void* data) {
-    (void)l;
+static void xw_handle_request_maximize(struct wl_listener* l, void* data) {
     (void)data;
+
+    struct Window* window = wl_container_of(l, window, xw_request_maximize);
+    struct wlr_xwayland_surface* xs = window->xwayland_surface;
+    if (window->closed || xs == NULL) return;
+
+    bool want = xs->maximized_vert && xs->maximized_horz;
+    if (!window_request_maximize(window, want)) {
+        wlr_xwayland_surface_set_maximized(
+            xs, window->maximized, window->maximized
+        );
+    }
+}
+
+static void xw_handle_request_minimize(struct wl_listener* l, void* data) {
+    struct wlr_xwayland_minimize_event* ev = data;
+
+    struct Window* window = wl_container_of(l, window, xw_request_minimize);
+    if (ev->minimize) wm_minimize_window(window);
 }
 
 static void xw_handle_request_activate(struct wl_listener* l, void* data) {
     (void)data;
 
     struct Window* window = wl_container_of(l, window, xw_request_activate);
-    if (window->closed) return;
-
-    if (window->space_hidden) {
-        struct Output* out = window->output ? window->output : output_focused();
-        if (out != NULL) wm_switch_space_on(out, window->space);
-    }
-
-    seat_focus(window);
+    window_activate(window);
 }
 
 static void xw_handle_request_close(struct wl_listener* l, void* data) {
