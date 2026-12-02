@@ -1,5 +1,7 @@
 #!/bin/sh
 
+unset WAYLAND_DISPLAY DISPLAY
+
 if [ -z "$XDG_RUNTIME_DIR" ]; then
     XDG_RUNTIME_DIR="/tmp/$(id -u)-runtime-dir"
 
@@ -8,6 +10,10 @@ if [ -z "$XDG_RUNTIME_DIR" ]; then
 
     export XDG_RUNTIME_DIR
 fi
+
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=Nullspace
+export XDG_CURRENT_DESKTOP=Nullspace
 
 if [ -n "$DBUS_SESSION_BUS_ADDRESS" ]; then
     exec nullspace
