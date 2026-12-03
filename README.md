@@ -40,6 +40,10 @@ nullspace-start
 nctl list
 ```
 
+### Protocol
+
+See `nullspace-controller-v1.xml`.
+
 ## Contributing
 
 Patches are accepted via [Codeberg](https://codeberg.org/charlesrocket/nullspace) or e-mail.
