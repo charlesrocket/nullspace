@@ -256,20 +256,23 @@ static void output_handle_destroy(struct wl_listener* l, void* data) {
 }
 
 void output_update_manager_config(void) {
-    if (server.output_manager == NULL) { return; }
+    if (server.output_manager == NULL) return;
 
     struct wlr_output_configuration_v1* out_config =
         wlr_output_configuration_v1_create();
-    if (out_config == NULL) { return; }
+
+    if (out_config == NULL) return;
 
     struct Output* out;
     wl_list_for_each(out, &server.outputs, link) {
-        if (out->removed || out->wlr_output == NULL) { continue; }
+        if (out->removed || out->wlr_output == NULL) continue;
 
         struct wlr_output_configuration_head_v1* head =
             wlr_output_configuration_head_v1_create(
                 out_config, out->wlr_output
             );
+
+        if (head == NULL) continue;
 
         struct wlr_box box;
         wlr_output_layout_get_box(server.output_layout, out->wlr_output, &box);
