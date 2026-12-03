@@ -2,6 +2,19 @@
 
 unset WAYLAND_DISPLAY DISPLAY
 
+log=0
+for arg in "$@"; do
+    [ "$arg" = "--log" ] && log=1
+done
+
+logdir="${XDG_STATE_HOME:-$HOME/.local/state}/nullspace"
+if [ "$log" = 1 ]; then
+    mkdir -p "$logdir"
+    : >"$logdir/nullspace.log"
+    chmod 600 "$logdir/nullspace.log"
+    export NULLSPACE_VERBOSE=true
+fi
+
 if [ -z "$XDG_RUNTIME_DIR" ]; then
     XDG_RUNTIME_DIR="/tmp/$(id -u)-runtime-dir"
 
@@ -15,8 +28,16 @@ export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP=Nullspace
 export XDG_CURRENT_DESKTOP=Nullspace
 
-if [ -n "$DBUS_SESSION_BUS_ADDRESS" ]; then
-    exec nullspace
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+    if [ "$log" = 1 ]; then
+        exec dbus-run-session nullspace >"$logdir/nullspace.log" 2>&1
+    else
+        exec dbus-run-session nullspace
+    fi
 else
-    exec dbus-run-session nullspace
+    if [ "$log" = 1 ]; then
+        exec nullspace >"$logdir/nullspace.log" 2>&1
+    else
+        exec nullspace
+    fi
 fi
