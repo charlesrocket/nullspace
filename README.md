@@ -29,6 +29,10 @@ meson install -C build
 nullspace-start
 ```
 
+### Configuration
+
+The config file is stored in `~/.config/nullspace/config`.
+
 ### Environment variables
 
 * `NULLSPACE_VERBOSE` | _`false`_/`true`
