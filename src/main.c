@@ -11,6 +11,7 @@
 #include "xwayland.h"
 #endif
 
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdint.h>
@@ -75,7 +76,9 @@ static void start_topbar(void* data) {
 static void on_sigchld(int sig) {
     (void)sig;
 
+    const int saved = errno;
     while (waitpid(-1, NULL, WNOHANG) > 0) {}
+    errno = saved;
 }
 
 static void create_default_output(struct wlr_backend* backend, void* data) {
