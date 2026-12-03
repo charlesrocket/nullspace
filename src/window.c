@@ -46,6 +46,7 @@ static void xw_unbind(struct Window* window);
 #endif
 
 static struct wl_listener new_dialog_listener;
+static bool dialog_initialized;
 
 static int imin(int a, int b) { return a < b ? a : b; }
 
@@ -437,9 +438,6 @@ static void handle_new_dialog(struct wl_listener* l, void* data) {
     wl_signal_add(&d->events.destroy, &w->dialog_destroy);
 }
 
-static struct wl_listener new_dialog_listener;
-static bool dialog_initialized;
-
 void window_dialog_init(struct wl_display* display) {
     if (dialog_initialized) return;
 
@@ -664,8 +662,6 @@ void window_set_maximized(struct Window* window, bool maximized) {
             window->max_saved_w, window->max_saved_h
         );
     }
-
-    wm_mark_layout_dirty();
 
     window->maximized = maximized;
 
