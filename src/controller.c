@@ -927,19 +927,19 @@ static void ctl_window_close(
 
     struct Window* w = window_from_id(id);
 
-    if (w->closed) {
+    if (w == NULL) {
         send_error(
-            res, serial, NULLSPACE_CONTROLLER_V1_STATUS_INVALID_VALUE,
-            "window is already closed"
+            res, serial, NULLSPACE_CONTROLLER_V1_STATUS_NO_SUCH_WINDOW,
+            "no such id"
         );
 
         return;
     }
 
-    if (w == NULL) {
+    if (w->closed) {
         send_error(
-            res, serial, NULLSPACE_CONTROLLER_V1_STATUS_NO_SUCH_WINDOW,
-            "no such id"
+            res, serial, NULLSPACE_CONTROLLER_V1_STATUS_INVALID_VALUE,
+            "window is already closed"
         );
 
         return;
@@ -958,19 +958,19 @@ static void ctl_window_minimize(
 
     struct Window* w = window_from_id(id);
 
-    if (w->minimized) {
+    if (w == NULL) {
         send_error(
-            res, serial, NULLSPACE_CONTROLLER_V1_STATUS_INVALID_VALUE,
-            "window is already minimized"
+            res, serial, NULLSPACE_CONTROLLER_V1_STATUS_NO_SUCH_WINDOW,
+            "no such id"
         );
 
         return;
     }
 
-    if (w == NULL) {
+    if (w->minimized) {
         send_error(
-            res, serial, NULLSPACE_CONTROLLER_V1_STATUS_NO_SUCH_WINDOW,
-            "no such id"
+            res, serial, NULLSPACE_CONTROLLER_V1_STATUS_INVALID_VALUE,
+            "window is already minimized"
         );
 
         return;
