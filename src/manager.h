@@ -31,16 +31,16 @@ struct WindowManager {
     struct WallpaperConfig wallpaper;
     struct LibinputConfig libinput;
 
+    char* kb_layout;
+
     uint64_t next_window_id;
 
     int32_t tiled_gap_outer_h, tiled_gap_outer_v, tiled_gap_inner_h,
         tiled_gap_inner_v, nmasters;
 
-    char* kb_layout;
-
     enum Layout layout, space_layouts[SPACE_COUNT];
 
-    int rounded_corners_radius;
+    int rounded_corners_radius, border_width;
 
     float deco_color_active[4], deco_color_font_active[4],
         deco_color_font_inactive[4], deco_color_inactive[4],
@@ -67,6 +67,7 @@ void wm_mark_layout_dirty(void);
 void wm_mark_space_urgent(int space);
 void wm_mark_space_urgent_on(struct Output* out, int space);
 
+void wm_schedule_frames(void);
 bool wm_animation_active(void);
 void wm_animation_tick_all(void);
 

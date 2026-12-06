@@ -27,7 +27,8 @@ struct Animation {
 };
 
 struct AnimationsConfig {
-    int32_t duration_move, duration_open, duration_close, duration_space;
+    int32_t duration_move, duration_open, duration_close, duration_space,
+        duration_window;
 
     bool enabled, open_from_top;
 };

@@ -1,5 +1,6 @@
 #include "decoration.h"
 
+#include "border.h"
 #include "config.h"
 #include "cursor.h"
 #include "layout/param.h"
@@ -573,10 +574,11 @@ void deco_update_shadow(struct Window* window) {
         wlr_scene_node_set_enabled(&deco->shadow->node, true);
     }
 
-    const int32_t w = window_w(window), h = window_h(window);
-    const int32_t tab_x = deco->tab_x, tab_w = deco->tab_w;
+    const int32_t w = window_w(window), h = window_h(window); // outer
+    const int32_t tab_x = deco->tab_x, tab_w = deco->tab_w; // content-relative
     if (tab_w <= 0) return;
 
+    const int bw = window_border_width(window);
     const int tl = window->last_tl < 0 ? 0 : window->last_tl;
     const int tr = window->last_tr < 0 ? 0 : window->last_tr;
     const int bl = window->last_bl < 0 ? 0 : window->last_bl;
@@ -614,18 +616,18 @@ void deco_update_shadow(struct Window* window) {
     if (s < 0.5f) s = 0.5f;
     const float inv = 1.0f / (s * 1.41421356f);
 
-    // Buffer x maps to window x = i - M; buffer y maps to window y =
-    // j - M - DECO_TAB_H (the tab lives at y in [-DECO_TAB_H, 0)).
     for (int i = 0; i < cw; i++) {
         const float x = (float)(i - M) + 0.5f;
         wx[i] = box_cov(x, 0.0f, (float)w, inv);
-        tx[i] = box_cov(x, (float)tab_x, (float)(tab_x + tab_w), inv);
+
+        tx[i] = box_cov(x, (float)tab_x, (float)(tab_x + tab_w + 2 * bw), inv);
     }
 
     for (int j = 0; j < ch; j++) {
         const float y = (float)(j - M - DECO_TAB_H) + 0.5f;
         wy[j] = box_cov(y, 0.0f, (float)h, inv);
-        ty[j] = box_cov(y, (float)-DECO_TAB_H, 0.0f, inv);
+
+        ty[j] = box_cov(y, (float)-DECO_TAB_H, (float)bw, inv);
     }
 
     for (int j = 0; j < ch; j++) {
@@ -641,12 +643,14 @@ void deco_update_shadow(struct Window* window) {
 
             const float cut = fmaxf(
                 rrect_cover(
-                    x, y, 0.0f, 0.0f, (float)w, (float)h, (float)tl, (float)tr,
-                    (float)br, (float)bl, SHADOW_CUT_GROW
+                    x, y, 0.0f, 0.0f, (float)w, (float)h, (float)(tl + bw),
+                    (float)(tr + bw), (float)(br + bw), (float)(bl + bw),
+                    SHADOW_CUT_GROW
                 ),
                 rrect_cover(
-                    x, y, (float)tab_x, (float)-DECO_TAB_H, (float)tab_w,
-                    (float)DECO_TAB_H, (float)tab_r, (float)tab_r, 0.0f, 0.0f,
+                    x, y, (float)tab_x, (float)-DECO_TAB_H,
+                    (float)(tab_w + 2 * bw), (float)(DECO_TAB_H + bw),
+                    (float)(tab_r + bw), (float)(tab_r + bw), 0.0f, 0.0f,
                     SHADOW_CUT_GROW
                 )
             );
@@ -663,6 +667,7 @@ void deco_update_shadow(struct Window* window) {
     wlr_scene_buffer_set_buffer(deco->shadow, &sb->base);
     wlr_buffer_drop(&sb->base);
     wlr_scene_buffer_set_dest_size(deco->shadow, cw, ch);
+
     wlr_scene_node_set_position(&deco->shadow->node, -M, -DECO_TAB_H - M);
 
     memcpy(deco->shadow_key, key, sizeof key);
@@ -684,7 +689,7 @@ static void handle_shadow_destroy(struct wl_listener* l, void* data) {
 static void shadow_node_create(struct Decoration* deco, struct Window* window) {
     if (!(CFG_WINDOW_SHADOW_OPACITY > 0.0f)) return;
 
-    deco->shadow = wlr_scene_buffer_create(window->scene_tree, NULL);
+    deco->shadow = wlr_scene_buffer_create(window->frame_tree, NULL);
     if (deco->shadow == NULL) return;
 
     deco->shadow->point_accepts_input = shadow_no_input;
@@ -753,11 +758,15 @@ void deco_update_blur(struct Window* window) {
     struct Decoration* deco = window ? window->decoration : NULL;
     if (deco == NULL) return;
 
-    if (deco->blur_win != NULL) {
-        wlr_scene_blur_set_size(
-            deco->blur_win, window_w(window), window_h(window)
-        );
+    const int32_t bw = window_border_width(window);
 
+    if (deco->blur_win != NULL) {
+        int32_t cw = window_w(window) - 2 * bw;
+        int32_t ch = window_h(window) - 2 * bw;
+        if (cw < 1) cw = 1;
+        if (ch < 1) ch = 1;
+
+        wlr_scene_blur_set_size(deco->blur_win, cw, ch);
         wlr_scene_node_set_position(&deco->blur_win->node, 0, 0);
 
         struct fx_corner_radii radii = {
@@ -777,7 +786,7 @@ void deco_update_blur(struct Window* window) {
 
         wlr_scene_blur_set_size(deco->blur_tab, deco->tab_w, DECO_TAB_H);
         wlr_scene_node_set_position(
-            &deco->blur_tab->node, deco->tab_x, -DECO_TAB_H
+            &deco->blur_tab->node, bw + deco->tab_x, bw - DECO_TAB_H
         );
 
         struct fx_corner_radii radii = {
@@ -815,6 +824,19 @@ static void update_tab_corners(struct Decoration* deco, int32_t tab_w) {
     wlr_scene_rect_set_corner_radii(deco->tab, radii);
 }
 
+static void
+update_tab_border(struct Window* window, const struct Decoration* deco) {
+    if (window->border_tab.rect == NULL) return;
+
+    const uint16_t r = (uint16_t)tab_corner_radius(deco->tab_w);
+
+    border_update(
+        &window->border_tab,
+        (struct wlr_box){deco->tab_x, 0, deco->tab_w, DECO_TAB_H},
+        (struct fx_corner_radii){.top_left = r, .top_right = r}, true
+    );
+}
+
 static int32_t window_w(const struct Window* w) {
     return w->width > 0 ? w->width : 1;
 }
@@ -824,7 +846,9 @@ static int32_t window_h(const struct Window* w) {
 }
 
 static int32_t tab_width_for(const struct Window* w) {
-    const int32_t ww = window_w(w);
+    const int32_t bw = window_border_width(w);
+    int32_t cw = window_w(w) - 2 * bw;
+    if (cw < 1) cw = 1;
 
     int32_t natural = 0;
     if (w->decoration != NULL && w->decoration->title_text != NULL) {
@@ -835,11 +859,14 @@ static int32_t tab_width_for(const struct Window* w) {
     if (wanted < DECO_TAB_MIN_W) wanted = DECO_TAB_MIN_W;
     if (wanted > DECO_TAB_MAX_W) wanted = DECO_TAB_MAX_W;
 
-    return wanted < ww ? wanted : ww;
+    return wanted < cw ? wanted : cw;
 }
 
 static int32_t tab_x_max(const struct Window* w, int32_t tab_w) {
-    const int32_t m = window_w(w) - tab_w;
+    const int32_t bw = window_border_width(w);
+    int32_t cw = window_w(w) - 2 * bw;
+    if (cw < 1) cw = 1;
+    const int32_t m = cw - tab_w;
     return m > 0 ? m : 0;
 }
 
@@ -945,11 +972,15 @@ void deco_create(struct Window* window) {
     if (deco == NULL) return;
 
     deco->window = window;
-    deco->tree = wlr_scene_tree_create(window->scene_tree);
+
+    const int32_t bw = window_border_width(window);
+
+    deco->tree = wlr_scene_tree_create(window->frame_tree);
     if (deco->tree == NULL) {
         free(deco);
         return;
     }
+    wlr_scene_node_set_position(&deco->tree->node, bw, bw - DECO_TAB_H);
 
     shadow_node_create(deco, window);
 
@@ -960,7 +991,7 @@ void deco_create(struct Window* window) {
     }
 
     deco->blur_tab = blur_create(
-        window->scene_tree, &deco->blur_tab_destroy, handle_blur_tab_destroy
+        window->frame_tree, &deco->blur_tab_destroy, handle_blur_tab_destroy
     );
 
     float tab_initial[4];
@@ -991,6 +1022,9 @@ void deco_create(struct Window* window) {
     deco->tree->node.data = &window->node_tag;
     wlr_scene_node_set_enabled(&deco->tree->node, window->mapped);
 
+    border_create(&window->border_tab, deco->tree);
+    border_set_color(&window->border_tab, window->border_fade.cur);
+
     window->decoration = deco;
 
     deco->active = (window == wm_focus_stack_top());
@@ -1019,6 +1053,7 @@ void deco_destroy(struct Window* window) {
 
     struct Decoration* deco = window->decoration;
     window->decoration = NULL;
+    window->border_tab = (struct Border){0};
 
     if (sliding_deco == deco) sliding_deco = NULL;
     if (last_click.deco == deco) click_reset();
@@ -1053,11 +1088,12 @@ void deco_update_position(struct Window* window) {
     if (deco->tab_x > max_x) deco->tab_x = max_x;
     if (deco->tab_x < 0) deco->tab_x = 0;
 
-    wlr_scene_node_set_position(&deco->tree->node, 0, -DECO_TAB_H);
+    const int32_t bw = window_border_width(window);
+    wlr_scene_node_set_position(&deco->tree->node, bw, bw - DECO_TAB_H);
+
     layout_tab(deco, tab_w);
-
+    update_tab_border(window, deco);
     window_update_corners(window);
-
     deco_update_blur(window);
     deco_update_shadow(window);
 }

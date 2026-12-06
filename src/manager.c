@@ -1,6 +1,7 @@
 #include "manager.h"
 
 #include "animation.h"
+#include "border.h"
 #include "config.h"
 #include "controller.h"
 #include "decoration.h"
@@ -49,7 +50,7 @@ static void apply_space_rules(void) {
     wm.layout = wm.space_layouts[1]; // DEFAULT
 }
 
-static void schedule_frames(void) {
+void wm_schedule_frames(void) {
     struct Output* o;
     wl_list_for_each(o, &server.outputs, link) {
         if (!o->removed) wlr_output_schedule_frame(o->wlr_output);
@@ -114,12 +115,12 @@ void wm_bell_ring(void) {
     bell.start_ms = now;
     bell.active = true;
 
-    schedule_frames();
+    wm_schedule_frames();
 }
 
 void wm_mark_layout_dirty(void) {
     wm.layout_dirty = true;
-    schedule_frames();
+    wm_schedule_frames();
 }
 
 void wm_mark_space_urgent_on(struct Output* out, int space) {
@@ -142,7 +143,7 @@ bool wm_animation_active(void) {
     struct Window* w;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed || !w->mapped) continue;
-        if (w->anim.running) return true;
+        if (w->anim.running || window_border_fading(w)) return true;
         if (w->hide_dir != 0) return true;
     }
 
@@ -157,6 +158,8 @@ void wm_animation_tick_all(void) {
     struct Window* w;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed || !w->mapped) continue;
+        window_border_fade_step(w, now);
+
         if (!w->anim.running && w->hide_dir == 0) continue;
 
         if (w->anim.running) {
@@ -600,6 +603,7 @@ void wm_init(void) {
 
     wm.animations.enabled = CFG_ANIMATIONS_ENABLED;
     wm.animations.open_from_top = CFG_ANIM_OPEN_FROM_TOP;
+    wm.animations.duration_window = CFG_ANIM_DURATION_WINDOW;
     wm.animations.duration_move = CFG_ANIM_DURATION_MOVE;
     wm.animations.duration_open = CFG_ANIM_DURATION_OPEN;
     wm.animations.duration_close = CFG_ANIM_DURATION_CLOSE;
@@ -648,6 +652,7 @@ void wm_init(void) {
         }
     }
 
+    border_init();
     animation_init();
     rules_init();
 

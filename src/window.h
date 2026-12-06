@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animation.h"
+#include "border.h"
 #include "decoration.h"
 #include "icon.h"
 #include "server.h"
@@ -17,6 +18,12 @@
 #define WINDOW_SPACE_UNSET (-1)
 
 struct wlr_xwayland_surface;
+
+struct BorderFade {
+    int64_t start_ms, dur_ms;
+    float from, to, cur;
+    bool active, fading;
+};
 
 struct Window {
     struct Animation anim;
@@ -42,9 +49,13 @@ struct Window {
         minimized_link;  // WindowManager.minimized_windows
 
     struct Output* output;
-    struct Decoration* decoration; // ?NULL (floating/non‑fullscreen windows)
-    struct Icon* icon;             // current, applied on commit
-    struct Icon* pending_icon;     // ?NULL
+    struct Decoration* decoration; // ?NULL (stacking only, no tiles/fullscreen)
+    struct Border border,          // surface
+        border_tab;                // tab (stacking)
+
+    struct BorderFade border_fade;
+    struct Icon* icon;         // current, applied on commit
+    struct Icon* pending_icon; // ?NULL
 
     struct wlr_ext_foreign_toplevel_handle_v1* foreign_handle;
     struct wlr_foreign_toplevel_handle_v1* wlr_handle;
@@ -57,6 +68,7 @@ struct Window {
     struct wlr_scene_tree* xw_surface_tree;
 #endif
     struct wlr_scene_tree* saved_parent_tree;
+    struct wlr_scene_tree* frame_tree;
     struct wlr_scene_tree* scene_tree;
     struct wlr_scene_tree* popup_tree;
     struct wlr_scene* capture_scene;
@@ -108,6 +120,8 @@ void window_activate(struct Window* window);
 void window_reparent(struct Window* window, bool to_float);
 void window_update_corners(struct Window* window);
 void window_icon_set_pending(struct Window* w, struct Icon* icon);
+void window_set_borders_enabled(bool enabled);
+void window_refresh_borders(void);
 void window_set_fullscreen(struct Window* window, bool fullscreen);
 void window_set_position(struct Window* window, int32_t x, int32_t y);
 void window_set_size(struct Window* window, int32_t w, int32_t h);
@@ -118,6 +132,8 @@ void window_set_maximized(struct Window* window, bool maximized);
 void window_toggle_maximized(struct Window* window);
 void window_clear_clip(struct Window* window);
 void window_resync_clip(struct Window* window);
+void window_border_fade_step(struct Window* w, int64_t now);
+bool window_border_fading(const struct Window* w);
 void window_save_geometry(struct Window* window);
 void window_restore_geometry(struct Window* window);
 void window_apply_target(
@@ -153,6 +169,7 @@ struct Window* window_at(
 struct Window*
 window_from_ext_handle(const struct wlr_ext_foreign_toplevel_handle_v1* h);
 
+int32_t window_border_width(const struct Window* w);
 bool window_is_transient(const struct Window* window);
 
 struct wlr_surface* window_wlr_surface(const struct Window* window);

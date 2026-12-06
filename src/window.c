@@ -1,6 +1,8 @@
 #include "window.h"
 
 #include "animation.h"
+#include "border.h"
+#include "config.h"
 #include "controller.h"
 #include "cursor.h"
 #include "decoration.h"
@@ -15,6 +17,7 @@
 #include "security.h"
 #include "server.h"
 
+#include <math.h>
 #include <nullspace/layouts.h>
 #include <scenefx/types/fx/clipped_region.h>
 #include <scenefx/types/wlr_scene.h>
@@ -90,7 +93,7 @@ int32_t window_visual_top_offset(const struct Window* w) {
         return 0;
     }
 
-    return DECO_TAB_H;
+    return DECO_TAB_H + window_border_width(w);
 }
 
 void window_clamp_to_usable(
@@ -214,15 +217,51 @@ static int corner_radius_for(const struct Window* window) {
     if (r < 0) r = 0;
     if (r > UINT16_MAX) r = UINT16_MAX;
 
-    // Corners on the same edge must never overlap.
-    if (window->width > 0 && window->height > 0) {
-        r = imin(r, imin(window->width, window->height) / 2);
-    }
+    const int32_t bw = window_border_width(window);
+    int32_t cw = window->width - 2 * bw;
+    int32_t ch = window->height - 2 * bw;
+    if (cw > 0 && ch > 0) r = imin(r, imin(cw, ch) / 2);
 
     return r;
 }
 
-// TODO rewire to allow state changes (via IPC)
+int32_t window_border_width(const struct Window* w) {
+    return (w && w->fullscreen) ? 0 : border_width();
+}
+
+static uint16_t radius_u16(int32_t r) { return r > 0 ? (uint16_t)r : 0; }
+
+static void window_update_border(struct Window* window) {
+    if (window->fullscreen) {
+        border_hide(&window->border);
+        return;
+    }
+
+    const int32_t bw = window_border_width(window);
+    int32_t cw = window->width - 2 * bw;
+    int32_t ch = window->height - 2 * bw;
+    if (cw < 1) cw = 1;
+    if (ch < 1) ch = 1;
+
+    const struct wlr_box content = {bw, bw, cw, ch};
+    const struct fx_corner_radii radii = {
+        .top_left = radius_u16(window->last_tl),
+        .top_right = radius_u16(window->last_tr),
+        .bottom_left = radius_u16(window->last_bl),
+        .bottom_right = radius_u16(window->last_br),
+    };
+
+    const struct Decoration* deco = window->decoration;
+    if (deco != NULL && deco->tab != NULL && deco->tab_w > 0) {
+        border_update_notched(
+            &window->border, content, radii, deco->tab_x,
+            deco->tab_x + deco->tab_w + 2 * bw
+        );
+    } else {
+        border_update(&window->border, content, radii, false);
+    }
+}
+
 void window_update_corners(struct Window* window) {
     if (window == NULL || window->closed || window->scene_tree == NULL) return;
 
@@ -230,24 +269,23 @@ void window_update_corners(struct Window* window) {
     if (root == NULL) return;
 
     int r = corner_radius_for(window);
-
     int tl = r, tr = r, bl = r, br = r;
 
+    const int32_t bw = window_border_width(window);
     const struct Decoration* deco = window->decoration;
     if (r > 0 && deco != NULL && deco->tab != NULL) {
-        int win_w = window->width > 0 ? window->width : 1;
+        const int win_w = window->width > 0 ? window->width : 1;
 
-        int left_gap = deco->tab_x;
-        int right_gap = win_w - (deco->tab_x + deco->tab_w);
-        if (left_gap < 0) left_gap = 0;
-        if (right_gap < 0) right_gap = 0;
-
-        tl = imin(tl, left_gap);
-        tr = imin(tr, right_gap);
+        // An arc may use all the room beside the tab/slider border.
+        tl = imin(tl, deco->tab_x - bw);
+        tr = imin(tr, win_w - (deco->tab_x + deco->tab_w + 2 * bw) - bw);
+        if (tl < 0) tl = 0;
+        if (tr < 0) tr = 0;
     }
 
     if (window->last_tl == tl && window->last_tr == tr && window->last_bl == bl
         && window->last_br == br) {
+        window_update_border(window);
         return;
     }
 
@@ -275,6 +313,7 @@ void window_update_corners(struct Window* window) {
     window->last_br = br;
 
     deco_update_blur(window);
+    window_update_border(window);
 }
 
 // May return NULL for X11 windows whose wl_surface is not associated yet.
@@ -513,13 +552,17 @@ void window_apply_target(
     if (nw < 1) nw = 1;
     if (nh < 1) nh = 1;
 
-    // Transients float over their parent, centred on the parent's TARGET.
+    const int32_t bw = window_border_width(w);
     struct Window* parent = window_parent(w);
     bool transient = (parent != NULL) && !w->fullscreen;
 
     if (!w->fullscreen) {
         if (!layouts_is_tiled(wm.layout) || transient) {
-            window_clamp_to_size_hints(w, &nw, &nh);
+            int32_t cw = nw - 2 * bw;
+            int32_t ch = nh - 2 * bw;
+            window_clamp_to_size_hints(w, &cw, &ch);
+            nw = cw + 2 * bw;
+            nh = ch + 2 * bw;
         }
     }
 
@@ -529,6 +572,7 @@ void window_apply_target(
         int32_t pw = parent->has_target
                        ? parent->target_box.width
                        : (parent->width > 0 ? parent->width : 1);
+
         int32_t ph = parent->has_target
                        ? parent->target_box.height
                        : (parent->height > 0 ? parent->height : 1);
@@ -537,7 +581,7 @@ void window_apply_target(
         ny = py + (ph - nh) / 2;
     }
 
-    if (!w->fullscreen) { window_clamp_to_usable(w, &nx, &ny, &nw, &nh); }
+    if (!w->fullscreen) window_clamp_to_usable(w, &nx, &ny, &nw, &nh);
 
     // Consume the reveal flag unconditionally.
     int32_t reveal_dir = w->reveal_dir;
@@ -595,8 +639,8 @@ void window_apply_target(
         } else if (w->is_xwayland && w->xwayland_surface
                    && w->xwayland_surface->width > 0) {
             from = animation_box(
-                w->x, w->y, w->xwayland_surface->width,
-                w->xwayland_surface->height
+                w->x, w->y, w->xwayland_surface->width + 2 * bw,
+                w->xwayland_surface->height + 2 * bw
             );
 #endif
         } else if (w->pos_valid && w->prop_valid) {
@@ -627,6 +671,56 @@ void window_apply_target(
     }
 }
 
+static void window_apply_border_mix(struct Window* w) {
+    border_set_color(&w->border, w->border_fade.cur);
+    border_set_color(&w->border_tab, w->border_fade.cur);
+}
+
+static void window_border_fade_to(struct Window* w, bool active) {
+    struct BorderFade* f = &w->border_fade;
+    if (f->active == active) return;
+
+    f->active = active;
+    f->to = active ? 1.0f : 0.0f;
+
+    const int64_t dur =
+        (int64_t)((float)wm.animations.duration_window * fabsf(f->to - f->cur));
+
+    if (!wm.animations.enabled || dur <= 0 || !w->mapped) {
+        f->cur = f->to;
+        f->fading = false;
+        window_apply_border_mix(w);
+        return;
+    }
+
+    f->from = f->cur;
+    f->start_ms = animation_now_ms();
+    f->dur_ms = dur;
+    f->fading = true;
+
+    wm_schedule_frames();
+}
+
+void window_border_fade_step(struct Window* w, int64_t now) {
+    struct BorderFade* f = &w->border_fade;
+    if (!f->fading) return;
+
+    const int64_t elapsed = now > f->start_ms ? now - f->start_ms : 0;
+    if (elapsed >= f->dur_ms) {
+        f->cur = f->to;
+        f->fading = false;
+    } else {
+        const float u = 1.0f - (float)elapsed / (float)f->dur_ms;
+        f->cur = f->from + (f->to - f->from) * (1.0f - u * u * u);
+    }
+
+    window_apply_border_mix(w);
+}
+
+bool window_border_fading(const struct Window* w) {
+    return w->border_fade.fading;
+}
+
 void window_set_activated(struct Window* window, bool activated) {
 #ifdef XWAYLAND
     if (window->is_xwayland) {
@@ -638,6 +732,8 @@ void window_set_activated(struct Window* window, bool activated) {
             wlr_xdg_toplevel_set_activated(window->xdg_toplevel, activated);
         }
     }
+
+    window_border_fade_to(window, activated);
 
     if (window->wlr_handle != NULL) {
         wlr_foreign_toplevel_handle_v1_set_activated(
@@ -744,6 +840,7 @@ void window_set_fullscreen(struct Window* window, bool fullscreen) {
     }
 
     window_update_corners(window);
+    window_update_border(window);
     deco_update_for_layout(window);
 
     window->has_target = false;
@@ -1068,8 +1165,9 @@ static void window_do_map(struct Window* window) {
     foreign_handle_create(window);
     wm_mark_layout_dirty();
 
-    wlr_scene_node_set_enabled(&window->scene_tree->node, true);
-    wlr_scene_node_set_enabled(&window->popup_tree->node, true);
+    wlr_scene_node_set_enabled(&window->frame_tree->node, true);
+    if (window->popup_tree)
+        wlr_scene_node_set_enabled(&window->popup_tree->node, true);
 
     window_update_corners(window);
     window_set_tiled(window, layouts_is_tiled(wm.layout) && parent == NULL);
@@ -1114,8 +1212,9 @@ static void window_do_unmap(struct Window* window) {
     foreign_handle_destroy(window);
     window_capture_release(window);
 
-    wlr_scene_node_set_enabled(&window->scene_tree->node, false);
-    wlr_scene_node_set_enabled(&window->popup_tree->node, false);
+    wlr_scene_node_set_enabled(&window->frame_tree->node, false);
+    if (window->popup_tree)
+        wlr_scene_node_set_enabled(&window->popup_tree->node, false);
 
     deco_set_visible(window, false);
 
@@ -1177,49 +1276,52 @@ static void window_handle_commit(struct wl_listener* l, void* data) {
 
         int32_t min_w, min_h, max_w, max_h;
         window_get_size_hints(window, &min_w, &min_h, &max_w, &max_h);
-
-        if (min_w > 0 && min_h > 0) {
+        if (min_w > 0 && min_h > 0)
             wlr_xdg_toplevel_set_size(window->xdg_toplevel, min_w, min_h);
-        } else {
+        else
             wlr_xdg_toplevel_set_size(window->xdg_toplevel, 0, 0);
-        }
-
         return;
     }
 
     if (!surf->initialized) return;
 
-    int32_t w = surf->geometry.width;
-    int32_t h = surf->geometry.height;
+    int32_t cw = surf->geometry.width;
+    int32_t ch = surf->geometry.height;
+
     const int32_t MAX_DIM = 16384;
-    if (w > MAX_DIM) w = MAX_DIM;
-    if (h > MAX_DIM) h = MAX_DIM;
-    if (w < 1) w = 1;
-    if (h < 1) h = 1;
+    if (cw > MAX_DIM) cw = MAX_DIM;
+    if (ch > MAX_DIM) ch = MAX_DIM;
 
-    if (w > 0 && h > 0) {
-        bool resized = window->width != w || window->height != h;
+    if (cw < 1) cw = 1;
+    if (ch < 1) ch = 1;
 
-        window->width = w;
-        window->height = h;
+    if (cw > 0 && ch > 0) {
+        const int32_t bw = window_border_width(window);
+        const int32_t ow = cw + 2 * bw;
+        const int32_t oh = ch + 2 * bw;
+
+        bool resized = window->width != ow || window->height != oh;
+        window->width = ow;
+        window->height = oh;
 
         if (!window->anim.running) window_clear_clip(window);
-        if (resized) deco_update_position(window);
+        if (resized) {
+            deco_update_position(window);
+            window_update_border(window);
+        }
     }
 
     window_apply_pending_icon(window);
-
     if (!window->mapped && surf->surface->mapped) window_do_map(window);
-    window_sync_foreign_parent(window);
 
+    window_sync_foreign_parent(window);
     if (surf->surface->mapped) window_update_corners(window);
 
     if (!wl_list_empty(&surf->surface->current.frame_callback_list)) {
         struct Output* out = window->output;
         if (out == NULL) out = output_primary();
-        if (out != NULL && out->wlr_output != NULL) {
+        if (out != NULL && out->wlr_output != NULL)
             wlr_output_schedule_frame(out->wlr_output);
-        }
     }
 }
 
@@ -1369,6 +1471,79 @@ static void window_handle_set_parent(struct wl_listener* l, void* data) {
     wm_mark_layout_dirty();
 }
 
+static void window_border_toggle_one(struct Window* w) {
+    if (w->closed) return;
+
+    const int32_t bw = window_border_width(w);
+    wlr_scene_node_set_position(&w->scene_tree->node, bw, bw);
+    if (w->popup_tree != NULL && w->pos_valid)
+        wlr_scene_node_set_position(&w->popup_tree->node, w->x + bw, w->y + bw);
+
+    const bool want_border = !w->fullscreen && bw > 0;
+    const bool want_tab =
+        w->decoration != NULL && w->decoration->tree != NULL && !w->fullscreen;
+
+    if (want_border && w->border.rect == NULL) {
+        border_create(&w->border, w->frame_tree);
+        if (w->border.rect != NULL) {
+            border_set_color(&w->border, w->border_fade.cur);
+            window_update_border(w);
+            if (w->decoration != NULL && w->decoration->shadow != NULL) {
+                wlr_scene_node_place_above(
+                    &w->border.rect->node, &w->decoration->shadow->node
+                );
+            }
+        }
+    } else if (!want_border && w->border.rect != NULL) {
+        border_destroy(&w->border);
+    }
+
+    if (want_tab && w->border_tab.rect == NULL) {
+        border_create(&w->border_tab, w->decoration->tree);
+        border_set_color(&w->border_tab, w->border_fade.cur);
+        deco_update_position(w);
+    } else if (!want_tab && w->border_tab.rect != NULL) {
+        border_destroy(&w->border_tab);
+    }
+
+    if (w->border.rect != NULL) window_update_border(w);
+
+    deco_update_position(w);
+}
+
+void window_refresh_borders(void) {
+    struct Window* w;
+    wl_list_for_each(w, &wm.windows, link) window_border_toggle_one(w);
+
+    wl_list_for_each(w, &wm.windows, link) {
+        if (w->closed || !w->mapped || w->space_hidden) continue;
+        w->prop_valid = false;
+        w->has_target = false;
+        window_apply_target(w, w->x, w->y, w->width, w->height);
+    }
+
+    wm_mark_layout_dirty();
+}
+
+void window_set_borders_enabled(bool enabled) {
+    const uint8_t target = enabled ? CFG_BORDER_WINDOW_WIDTH : 0;
+    if (border_width() == target) return;
+
+    border_set_width(target);
+
+    struct Window* w;
+    wl_list_for_each(w, &wm.windows, link) window_border_toggle_one(w);
+
+    wl_list_for_each(w, &wm.windows, link) {
+        if (w->closed || !w->mapped || w->space_hidden) continue;
+        w->prop_valid = false;
+        w->has_target = false;
+        window_apply_target(w, w->x, w->y, w->width, w->height);
+    }
+
+    wm_mark_layout_dirty();
+}
+
 void window_icon_set_pending(struct Window* w, struct Icon* icon) {
     if (w == NULL || w->closed) {
         icon_free(icon);
@@ -1402,29 +1577,42 @@ void window_create(struct wlr_xdg_toplevel* xdg_toplevel) {
         window->output ? window->output->current_space : WINDOW_SPACE_UNSET;
 
     struct wlr_scene_tree* parent = layer_for_layout(wm.layout);
-    window->scene_tree =
-        wlr_scene_xdg_surface_create(parent, xdg_toplevel->base);
+    const int32_t bw = border_width();
 
-    if (window->scene_tree == NULL) {
+    window->frame_tree = wlr_scene_tree_create(parent);
+    if (window->frame_tree == NULL) {
         free(window);
         return;
     }
 
+    window->frame_tree->node.data = &window->node_tag;
+
+    window->scene_tree =
+        wlr_scene_xdg_surface_create(window->frame_tree, xdg_toplevel->base);
+    if (window->scene_tree == NULL) {
+        wlr_scene_node_destroy(&window->frame_tree->node);
+        free(window);
+        return;
+    }
+
+    wlr_scene_node_set_position(&window->scene_tree->node, bw, bw);
     xdg_toplevel->base->data = window->scene_tree;
     window->scene_tree->node.data = &window->node_tag;
-    window->popup_tree = wlr_scene_tree_create(server.popup_tree);
 
+    window->popup_tree = wlr_scene_tree_create(server.popup_tree);
     if (window->popup_tree == NULL) {
         xdg_toplevel->base->data = NULL;
-        wlr_scene_node_destroy(&window->scene_tree->node);
+        wlr_scene_node_destroy(&window->frame_tree->node);
         free(window);
         return;
     }
 
     window->popup_tree->node.data = &window->node_tag;
 
+    border_create(&window->border, window->frame_tree);
+
     window_update_corners(window);
-    wlr_scene_node_set_enabled(&window->scene_tree->node, false);
+    wlr_scene_node_set_enabled(&window->frame_tree->node, false);
     wlr_scene_node_set_enabled(&window->popup_tree->node, false);
 
     window->title = strdup(xdg_toplevel->title ? xdg_toplevel->title : "");
@@ -1432,7 +1620,7 @@ void window_create(struct wlr_xdg_toplevel* xdg_toplevel) {
 
     if (window->title == NULL || window->app_id == NULL) {
         xdg_toplevel->base->data = NULL;
-        wlr_scene_node_destroy(&window->scene_tree->node);
+        wlr_scene_node_destroy(&window->frame_tree->node);
         wlr_scene_node_destroy(&window->popup_tree->node);
         free(window->title);
         free(window->app_id);
@@ -1442,14 +1630,19 @@ void window_create(struct wlr_xdg_toplevel* xdg_toplevel) {
 
     window->map.notify = window_handle_map;
     wl_signal_add(&xdg_toplevel->base->surface->events.map, &window->map);
+
     window->unmap.notify = window_handle_unmap;
     wl_signal_add(&xdg_toplevel->base->surface->events.unmap, &window->unmap);
+
     window->commit.notify = window_handle_commit;
     wl_signal_add(&xdg_toplevel->base->surface->events.commit, &window->commit);
+
     window->destroy.notify = window_handle_destroy;
     wl_signal_add(&xdg_toplevel->events.destroy, &window->destroy);
+
     window->request_move.notify = window_handle_request_move;
     wl_signal_add(&xdg_toplevel->events.request_move, &window->request_move);
+
     window->request_resize.notify = window_handle_request_resize;
     wl_signal_add(
         &xdg_toplevel->events.request_resize, &window->request_resize
@@ -1472,6 +1665,7 @@ void window_create(struct wlr_xdg_toplevel* xdg_toplevel) {
 
     window->set_title.notify = window_handle_set_title;
     wl_signal_add(&xdg_toplevel->events.set_title, &window->set_title);
+
     window->set_app_id.notify = window_handle_set_app_id;
     wl_signal_add(&xdg_toplevel->events.set_app_id, &window->set_app_id);
     wl_signal_add(&xdg_toplevel->events.set_parent, &window->set_parent);
@@ -1539,7 +1733,6 @@ void window_destroy(struct Window* window) {
 #ifdef XWAYLAND
     if (window->is_xwayland) {
         xw_unbind(window);
-
         wl_list_remove(&window->xw_associate.link);
         wl_list_remove(&window->xw_dissociate.link);
         wl_list_remove(&window->xw_destroy.link);
@@ -1571,8 +1764,14 @@ void window_destroy(struct Window* window) {
         wl_list_remove(&window->set_parent.link);
     }
 
-    if (window->scene_tree != NULL) {
-        wlr_scene_node_destroy(&window->scene_tree->node);
+    window->border = (struct Border){0};
+    window->border_tab = (struct Border){0};
+
+    deco_destroy(window);
+
+    if (window->frame_tree != NULL) {
+        wlr_scene_node_destroy(&window->frame_tree->node);
+        window->frame_tree = NULL;
         window->scene_tree = NULL;
     }
 
@@ -1590,7 +1789,6 @@ void window_destroy(struct Window* window) {
         wl_list_init(&window->link);
     }
 
-    deco_destroy(window);
     wm_mark_layout_dirty();
     foreign_handle_destroy(window);
     idle_update_inhibit();
@@ -1633,8 +1831,11 @@ struct Window* window_at(
 void window_set_position(struct Window* window, int32_t x, int32_t y) {
     if (window->pos_valid && window->x == x && window->y == y) return;
 
-    wlr_scene_node_set_position(&window->scene_tree->node, x, y);
-    wlr_scene_node_set_position(&window->popup_tree->node, x, y);
+    const int32_t bw = window_border_width(window);
+    wlr_scene_node_set_position(&window->frame_tree->node, x, y);
+    if (window->popup_tree != NULL) {
+        wlr_scene_node_set_position(&window->popup_tree->node, x + bw, y + bw);
+    }
 
     window->x = x;
     window->y = y;
@@ -1646,8 +1847,9 @@ void window_set_position(struct Window* window, int32_t x, int32_t y) {
     if (window->is_xwayland && window->xwayland_surface != NULL
         && window->width > 0 && window->height > 0) {
         wlr_xwayland_surface_configure(
-            window->xwayland_surface, (int16_t)x, (int16_t)y,
-            (uint16_t)window->width, (uint16_t)window->height
+            window->xwayland_surface, (int16_t)(x + bw), (int16_t)(y + bw),
+            (uint16_t)(window->width - 2 * bw),
+            (uint16_t)(window->height - 2 * bw)
         );
     }
 #endif
@@ -1656,40 +1858,44 @@ void window_set_position(struct Window* window, int32_t x, int32_t y) {
 void window_set_size(struct Window* window, int32_t w, int32_t h) {
     if (w < 1) w = 1;
     if (h < 1) h = 1;
-
     if (window->prop_valid && window->prop_w == w && window->prop_h == h)
         return;
 
-    window->prop_w = w;
+    window->prop_w = w; // both outer
     window->prop_h = h;
     window->prop_valid = true;
 
+    const int32_t bw = window_border_width(window);
+    int32_t cw = w - 2 * bw;
+    int32_t ch = h - 2 * bw;
+    if (cw < 1) cw = 1;
+    if (ch < 1) ch = 1;
+
 #ifdef XWAYLAND
     if (window->is_xwayland) {
-        int32_t tx = window->pos_valid
-                       ? window->x
-                       : (window->has_target ? window->target_box.x : 0);
-
-        int32_t ty = window->pos_valid
-                       ? window->y
-                       : (window->has_target ? window->target_box.y : 0);
-
+        int32_t tx = (window->pos_valid
+                          ? window->x
+                          : (window->has_target ? window->target_box.x : 0))
+                   + bw;
+        int32_t ty = (window->pos_valid
+                          ? window->y
+                          : (window->has_target ? window->target_box.y : 0))
+                   + bw;
         wlr_xwayland_surface_configure(
-            window->xwayland_surface, (int16_t)tx, (int16_t)ty, (uint16_t)w,
-            (uint16_t)h
+            window->xwayland_surface, (int16_t)tx, (int16_t)ty, (uint16_t)cw,
+            (uint16_t)ch
         );
-
         window->width = w;
         window->height = h;
         deco_update_position(window);
-
+        window_update_border(window);
         return;
     }
 #endif
 
     struct wlr_xdg_surface* surf = window->xdg_toplevel->base;
-    if (!surf->initialized) { return; }
-    wlr_xdg_toplevel_set_size(window->xdg_toplevel, w, h);
+    if (!surf->initialized) return;
+    wlr_xdg_toplevel_set_size(window->xdg_toplevel, cw, ch);
     deco_update_position(window);
 }
 
@@ -1762,7 +1968,7 @@ void window_close(struct Window* window) {
 }
 
 static void window_raise_self(struct Window* window) {
-    wlr_scene_node_raise_to_top(&window->scene_tree->node);
+    wlr_scene_node_raise_to_top(&window->frame_tree->node);
     deco_raise(window);
 
     if (window->popup_tree != NULL) {
@@ -1803,10 +2009,8 @@ void window_reparent(struct Window* window, bool to_float) {
         target = to_float ? server.float_tree : server.tile_tree;
     }
 
-    if (window->scene_tree->node.parent == target) return;
-    wlr_scene_node_reparent(&window->scene_tree->node, target);
-
-    // Restack the tab right above its window in the new parent.
+    if (window->frame_tree->node.parent == target) return;
+    wlr_scene_node_reparent(&window->frame_tree->node, target);
     deco_raise(window);
 }
 
@@ -1906,25 +2110,24 @@ static void xw_handle_request_configure(struct wl_listener* l, void* data) {
     struct Window* window = wl_container_of(l, window, xw_request_configure);
     if (window->closed || window->xwayland_surface == NULL) return;
 
+    const int32_t bw = window_border_width(window);
     int32_t x, y, w, h;
     if (window->has_target) {
-        x = window->target_box.x;
-        y = window->target_box.y;
-        w = window->target_box.width;
-        h = window->target_box.height;
+        x = window->target_box.x + bw;
+        y = window->target_box.y + bw;
+        w = window->target_box.width - 2 * bw;
+        h = window->target_box.height - 2 * bw;
     } else {
-        x = window->pos_valid ? window->x : 0;
-        y = window->pos_valid ? window->y : 0;
+        x = (window->pos_valid ? window->x : 0) + bw;
+        y = (window->pos_valid ? window->y : 0) + bw;
         w = window->xwayland_surface->width;
         h = window->xwayland_surface->height;
     }
 
     if (w < 1) w = 1;
     if (h < 1) h = 1;
-
-    if (!layouts_is_tiled(wm.layout)) {
+    if (!layouts_is_tiled(wm.layout))
         window_clamp_to_size_hints(window, &w, &h);
-    }
 
     wlr_xwayland_surface_configure(
         window->xwayland_surface, (int16_t)x, (int16_t)y, (uint16_t)w,
@@ -2078,20 +2281,33 @@ void window_create_xwayland(struct wlr_xwayland_surface* xw) {
         window->output ? window->output->current_space : WINDOW_SPACE_UNSET;
 
     struct wlr_scene_tree* parent = layer_for_layout(wm.layout);
-    window->scene_tree = wlr_scene_tree_create(parent);
-    if (window->scene_tree == NULL) {
+    const int32_t bw = border_width();
+
+    window->frame_tree = wlr_scene_tree_create(parent);
+    if (window->frame_tree == NULL) {
         free(window);
         wlr_xwayland_surface_close(xw);
         return;
     }
 
+    window->frame_tree->node.data = &window->node_tag;
+
+    window->scene_tree = wlr_scene_tree_create(window->frame_tree);
+    if (window->scene_tree == NULL) {
+        wlr_scene_node_destroy(&window->frame_tree->node);
+        free(window);
+        wlr_xwayland_surface_close(xw);
+        return;
+    }
+
+    wlr_scene_node_set_position(&window->scene_tree->node, bw, bw);
     xw->data = window->scene_tree;
     window->scene_tree->node.data = &window->node_tag;
 
     window->popup_tree = wlr_scene_tree_create(server.popup_tree);
     if (window->popup_tree == NULL) {
         xw->data = NULL;
-        wlr_scene_node_destroy(&window->scene_tree->node);
+        wlr_scene_node_destroy(&window->frame_tree->node);
         free(window);
         wlr_xwayland_surface_close(xw);
         return;
@@ -2099,14 +2315,16 @@ void window_create_xwayland(struct wlr_xwayland_surface* xw) {
 
     window->popup_tree->node.data = &window->node_tag;
 
-    wlr_scene_node_set_enabled(&window->scene_tree->node, false);
+    border_create(&window->border, window->frame_tree);
+
+    wlr_scene_node_set_enabled(&window->frame_tree->node, false);
     wlr_scene_node_set_enabled(&window->popup_tree->node, false);
 
     window->title = strdup(xw->title ? xw->title : "");
     window->app_id = strdup(xw->class ? xw->class : "");
     if (window->title == NULL || window->app_id == NULL) {
         xw->data = NULL;
-        wlr_scene_node_destroy(&window->scene_tree->node);
+        wlr_scene_node_destroy(&window->frame_tree->node);
         wlr_scene_node_destroy(&window->popup_tree->node);
         free(window->title);
         free(window->app_id);

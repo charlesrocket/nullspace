@@ -702,6 +702,8 @@ static void ctl_set_config(
         return;
     }
 
+    if (strcmp(key, "window_border_width") == 0) window_refresh_borders();
+
     wm_mark_layout_dirty();
 
     struct OneKey ok = {.key = key};

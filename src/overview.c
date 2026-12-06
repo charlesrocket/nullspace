@@ -15,6 +15,7 @@
 #include <dev/evdev/input-event-codes.h>
 #include <math.h>
 #include <pixman.h>
+#include <scenefx/types/wlr_scene.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -584,10 +585,20 @@ void overview_exit(void) {
     wlr_scene_node_set_enabled(&server.overview_tree->node, false);
 
     struct Window* w;
+
+    // Put every surface back into its frame at `bw,bw`.
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_managed(w)) continue;
 
+        const int32_t bw = window_border_width(w);
         wlr_scene_node_reparent(&w->scene_tree->node, w->saved_parent_tree);
+        wlr_scene_node_set_position(&w->scene_tree->node, bw, bw);
+
+        w->ov_from_x = w->x;
+        w->ov_from_y = w->y;
+        w->x = w->frame_tree->node.x;
+        w->y = w->frame_tree->node.y;
+
         w->ov_scale_from = w->ov_scale;
         w->ov_scale_to = 1.0f;
         w->has_target = false;
@@ -601,32 +612,51 @@ void overview_exit(void) {
 
     seat_focus(to_focus);
 
+    // Decide visible/hidden state for every window.
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_managed(w)) continue;
 
-        int current;
-        if (w->output != NULL) {
-            current = w->output->current_space;
-        } else {
-            struct Output* fo = output_focused();
-            if (fo == NULL) continue;
-            current = fo->current_space;
+        const struct Output* o =
+            w->output != NULL ? w->output : output_focused();
+        if (o == NULL) continue;
+
+        const int32_t bw = window_border_width(w);
+
+        // Hidden
+        if (w->minimized || w->space != o->current_space) {
+            w->anim.running = false;
+            w->hide_dir = 0;
+            w->reveal_dir = 0;
+            w->has_target = false;
+            w->space_hidden = true;
+
+            w->ov_scale = w->ov_scale_from = w->ov_scale_to = 1.0f;
+            scale_window(w, 1.0);
+            window_resync_clip(w);
+
+            // Preserve if the window was on the screen before.
+            if (w->x != HIDDEN_POS_X) {
+                w->saved_x = w->x;
+                w->saved_y = w->y;
+            }
+
+            window_set_position(w, HIDDEN_POS_X, w->y);
+            continue;
         }
 
-        const bool should_hide = (w->space != current);
-        w->space_hidden = should_hide;
-        if (!should_hide) continue;
+        w->space_hidden = false;
 
-        w->ov_scale = w->ov_scale_from = w->ov_scale_to = 1.0f;
-        scale_window(w, 1.0);
-        window_resync_clip(w);
+        // Windows revealed by the space switch keep the position the space gave
+        // them (slide-in via reveal_dir).
+        if (w->reveal_dir == 0) {
+            w->x = w->ov_from_x;
+            w->y = w->ov_from_y;
+        }
 
-        w->x = HIDDEN_POS_X;
-        wlr_scene_node_set_position(&w->scene_tree->node, HIDDEN_POS_X, w->y);
-
-        if (w->popup_tree) {
+        wlr_scene_node_set_position(&w->frame_tree->node, w->x, w->y);
+        if (w->popup_tree != NULL) {
             wlr_scene_node_set_position(
-                &w->popup_tree->node, HIDDEN_POS_X, w->y
+                &w->popup_tree->node, w->x + bw, w->y + bw
             );
         }
     }

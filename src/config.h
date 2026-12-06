@@ -144,12 +144,17 @@
 #define CFG_DECO_SLIDER_HEIGHT             28
 #define CFG_DECO_FONT                      "Hack Nerd Font Bold 10"
 
+#define CFG_BORDER_WINDOW_WIDTH            1 // 0 to disable
+#define CFG_BORDER_WINDOW_COLOR_ACTIVE     CFG_DECO_COLOR_BUTTON_ACTIVE
+#define CFG_BORDER_WINDOW_COLOR_INACTIVE   "#4e4e4eaa"
+
 #define CFG_BELL_DURATION_MS               460
 #define CFG_BELL_COOLDOWN_MS               500
 #define CFG_BELL_PEAK_ALPHA                0.4f
 
 #define CFG_ANIMATIONS_ENABLED             true
 
+#define CFG_ANIM_DURATION_WINDOW           250
 #define CFG_ANIM_DURATION_MOVE             250
 #define CFG_ANIM_DURATION_OPEN             250
 #define CFG_ANIM_DURATION_CLOSE            250

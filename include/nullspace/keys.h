@@ -88,6 +88,10 @@ struct IpcKeyMeta {
         "rounded_corners_radius", IPC_A_RW, IPC_AFTER_MANAGE, "corner radius", \
         wm.rounded_corners_radius, 2, 40                                       \
     )                                                                          \
+    K_INT(                                                                     \
+        "window_border_width", IPC_A_RW, IPC_AFTER_MANAGE, "border width",     \
+        wm.border_width, 0, 100                                                \
+    )                                                                          \
     K_BOOL(                                                                    \
         "animations_enabled", IPC_A_RW, IPC_AFTER_MANAGE, "true|false",        \
         "enable animations", wm.animations.enabled                             \
@@ -95,6 +99,11 @@ struct IpcKeyMeta {
     K_BOOL(                                                                    \
         "animations_open_from_top", IPC_A_RW, IPC_AFTER_MANAGE, "true|false",  \
         "open animation origin", wm.animations.open_from_top                   \
+    )                                                                          \
+    K_INT(                                                                     \
+        "animations_duration_window", IPC_A_RW, IPC_AFTER_MANAGE,              \
+        "window animations duration in ms", wm.animations.duration_window, 0,  \
+        60000                                                                  \
     )                                                                          \
     K_INT(                                                                     \
         "animations_duration_move", IPC_A_RW, IPC_AFTER_MANAGE,                \

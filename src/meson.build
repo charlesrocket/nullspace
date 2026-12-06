@@ -14,6 +14,7 @@ src_files = files(
   'window.c',
   'overview.c',
   'icon.c',
+  'border.c',
   'decoration.c',
   'session.c',
   'seat.c',
