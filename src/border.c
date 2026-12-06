@@ -14,20 +14,39 @@
 
 #define LOG_TOPIC "border"
 
+struct StyleColor {
+    float raw[4]; // straight RGBA, as configured
+    float pm[4];  // premultiplied, used for painting
+};
+
 static struct {
-    float active[4], inactive[4]; // premultiplied
+    struct StyleColor active, inactive;
 } style;
 
-static bool parse_color(const char* hex, float out[4]) {
+static struct StyleColor* style_slot(bool active) {
+    return active ? &style.active : &style.inactive;
+}
+
+void border_style_get(bool active, float out[4]) {
+    const struct StyleColor* s = style_slot(active);
+    for (int i = 0; i < 4; i++) out[i] = s->raw[i];
+}
+
+void border_style_set(bool active, const float c[4]) {
+    struct StyleColor* s = style_slot(active);
+    for (int i = 0; i < 4; i++) s->raw[i] = c[i];
+    for (int i = 0; i < 3; i++) s->pm[i] = s->raw[i] * s->raw[3];
+    s->pm[3] = s->raw[3];
+}
+
+static void init_color(const char* hex, bool active) {
     float c[4];
     if (hex == NULL || !ns_parse_hex_color(hex, c)) {
         log_warn("Invalid color '%s'", hex ? hex : "(null)");
-        return false;
+        return;
     }
 
-    for (int i = 0; i < 3; i++) out[i] = c[i] * c[3];
-    out[3] = c[3];
-    return true;
+    border_style_set(active, c);
 }
 
 int32_t border_width(void) { return wm.border_width; }
@@ -35,15 +54,15 @@ void border_set_width(int w) { wm.border_width = w; }
 
 void border_init(void) {
     border_set_width(CFG_BORDER_WINDOW_WIDTH);
-    parse_color(CFG_BORDER_WINDOW_COLOR_ACTIVE, style.active);
-    parse_color(CFG_BORDER_WINDOW_COLOR_INACTIVE, style.inactive);
+    init_color(CFG_BORDER_WINDOW_COLOR_ACTIVE, true);
+    init_color(CFG_BORDER_WINDOW_COLOR_INACTIVE, false);
 }
 
 void border_create(struct Border* b, struct wlr_scene_tree* parent) {
     *b = (struct Border){0};
     if (wm.border_width <= 0) return;
 
-    b->rect = wlr_scene_rect_create(parent, 1, 1, style.inactive);
+    b->rect = wlr_scene_rect_create(parent, 1, 1, style.inactive.pm);
     if (b->rect == NULL) return;
 
     // Stays hidden until the first update.
@@ -70,7 +89,7 @@ static struct fx_corner_radii outer_radii(struct fx_corner_radii r) {
 static void paint(struct wlr_scene_rect* r, float t) {
     float c[4]; // premultiplied
     for (int i = 0; i < 4; i++) {
-        c[i] = style.inactive[i] + (style.active[i] - style.inactive[i]) * t;
+        c[i] = style.inactive.pm[i] + (style.active.pm[i] - style.inactive.pm[i]) * t;
     }
 
     wlr_scene_rect_set_color(r, c);
@@ -137,7 +156,7 @@ static bool top_pieces_ready(struct Border* b) {
         if (b->top[i] != NULL) continue;
 
         struct wlr_scene_rect* r =
-            wlr_scene_rect_create(b->rect->node.parent, 1, 1, style.inactive);
+            wlr_scene_rect_create(b->rect->node.parent, 1, 1, style.inactive.pm);
 
         if (r == NULL) return false;
 

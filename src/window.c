@@ -676,6 +676,13 @@ static void window_apply_border_mix(struct Window* w) {
     border_set_color(&w->border_tab, w->border_fade.cur);
 }
 
+void window_refresh_border_colors(void) {
+    struct Window* w;
+    wl_list_for_each(w, &wm.windows, link) {
+        if (!w->closed) window_apply_border_mix(w);
+    }
+}
+
 static void window_border_fade_to(struct Window* w, bool active) {
     struct BorderFade* f = &w->border_fade;
     if (f->active == active) return;

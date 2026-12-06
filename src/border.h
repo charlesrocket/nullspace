@@ -22,6 +22,8 @@ void border_create(struct Border* b, struct wlr_scene_tree* parent);
 void border_set_color(struct Border* b, float t);
 void border_hide(struct Border* b);
 void border_set_width(int w);
+void border_style_get(bool active, float out[4]);
+void border_style_set(bool active, const float c[4]);
 void border_update(
     struct Border* b, struct wlr_box box, struct fx_corner_radii radii,
     bool open_bottom

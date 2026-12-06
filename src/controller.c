@@ -2,6 +2,7 @@
 
 #include "background.h"
 #include "config.h"
+#include "border.h"
 #include "decoration.h"
 #include "help.h"
 #include "icon.h"
@@ -125,6 +126,20 @@ static float* deco_color_field(const char* name) {
     return NULL;
 }
 
+static bool border_color_key(const char* name, bool* active) {
+    if (strcmp(name, "border_color_active") == 0) {
+        *active = true;
+        return true;
+    }
+
+    if (strcmp(name, "border_color_inactive") == 0) {
+        *active = false;
+        return true;
+    }
+
+    return false;
+}
+
 static void color_to_hex(const float c[4], char out[10]) {
     unsigned int r = (unsigned int)(c[0] * 255.0f + 0.5f);
     unsigned int g = (unsigned int)(c[1] * 255.0f + 0.5f);
@@ -195,7 +210,16 @@ static int special_get(const char* name, char* b, size_t n) {
         return -2;
     }
 
-    float* c = deco_color_field(name);
+    float bc[4];
+    bool border_active;
+    const float* c;
+    if (border_color_key(name, &border_active)) {
+        border_style_get(border_active, bc);
+        c = bc;
+    } else {
+        c = deco_color_field(name);
+    }
+
     if (c) {
         char hex[10];
         color_to_hex(c, hex);
@@ -218,6 +242,15 @@ static bool special_set(const char* name, const char* v) {
     if (strcmp(name, "wallpaper_path") == 0) {
         if (*v == '\0') return false;
         return wm_set_wallpaper_path(v);
+    }
+
+    bool border_active;
+    if (border_color_key(name, &border_active)) {
+        float tmp[4];
+        if (!ns_parse_hex_color(v, tmp)) return false;
+        border_style_set(border_active, tmp);
+        window_refresh_border_colors();
+        return true;
     }
 
     float* c = deco_color_field(name);

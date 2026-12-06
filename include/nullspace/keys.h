@@ -92,6 +92,14 @@ struct IpcKeyMeta {
         "window_border_width", IPC_A_RW, IPC_AFTER_MANAGE, "border width",     \
         wm.border_width, 0, 100                                                \
     )                                                                          \
+    K_SPECIAL(                                                                 \
+        "border_color_active", IPC_A_RW, "#rrggbb[aa]",                        \
+        "active window border color"                                           \
+    )                                                                          \
+    K_SPECIAL(                                                                 \
+        "border_color_inactive", IPC_A_RW, "#rrggbb[aa]",                      \
+        "inactive window border color"                                         \
+    )                                                                          \
     K_BOOL(                                                                    \
         "animations_enabled", IPC_A_RW, IPC_AFTER_MANAGE, "true|false",        \
         "enable animations", wm.animations.enabled                             \

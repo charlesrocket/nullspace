@@ -122,6 +122,7 @@ void window_update_corners(struct Window* window);
 void window_icon_set_pending(struct Window* w, struct Icon* icon);
 void window_set_borders_enabled(bool enabled);
 void window_refresh_borders(void);
+void window_refresh_border_colors(void);
 void window_set_fullscreen(struct Window* window, bool fullscreen);
 void window_set_position(struct Window* window, int32_t x, int32_t y);
 void window_set_size(struct Window* window, int32_t w, int32_t h);
