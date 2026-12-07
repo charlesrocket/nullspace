@@ -89,7 +89,8 @@ static struct fx_corner_radii outer_radii(struct fx_corner_radii r) {
 static void paint(struct wlr_scene_rect* r, float t) {
     float c[4]; // premultiplied
     for (int i = 0; i < 4; i++) {
-        c[i] = style.inactive.pm[i] + (style.active.pm[i] - style.inactive.pm[i]) * t;
+        c[i] = style.inactive.pm[i]
+             + (style.active.pm[i] - style.inactive.pm[i]) * t;
     }
 
     wlr_scene_rect_set_color(r, c);
@@ -155,8 +156,9 @@ static bool top_pieces_ready(struct Border* b) {
     for (int i = 0; i < 2; i++) {
         if (b->top[i] != NULL) continue;
 
-        struct wlr_scene_rect* r =
-            wlr_scene_rect_create(b->rect->node.parent, 1, 1, style.inactive.pm);
+        struct wlr_scene_rect* r = wlr_scene_rect_create(
+            b->rect->node.parent, 1, 1, style.inactive.pm
+        );
 
         if (r == NULL) return false;
 
