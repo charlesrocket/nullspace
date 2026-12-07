@@ -46,9 +46,7 @@
 #define CFG_CMD_F10                  ""
 
 #define CFG_SECURITY_PERMISSIONS     true
-#define CFG_SECURITY_DEFAULT_RULES                                             \
-    "*,screencopy,ask", "*,clipboard,ask", "*,cursorpos,ask",                  \
-        "*,keyboard,ask", "*,pointer,ask"
+#define CFG_SECURITY_DEFAULT_RULES   "*,*,ask"
 
 #define CFG_WINDOW_RULES                                                       \
     "space:2,appid:foot,blur:on", "space:2,appid:Alacritty,blur:on",           \

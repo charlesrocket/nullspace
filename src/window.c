@@ -93,7 +93,7 @@ int32_t window_visual_top_offset(const struct Window* w) {
         return 0;
     }
 
-    return DECO_TAB_H + window_border_width(w);
+    return config.slider_height + window_border_width(w);
 }
 
 void window_clamp_to_usable(

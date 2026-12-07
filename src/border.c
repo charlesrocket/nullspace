@@ -53,9 +53,9 @@ int32_t border_width(void) { return wm.border_width; }
 void border_set_width(int w) { wm.border_width = w; }
 
 void border_init(void) {
-    border_set_width(CFG_BORDER_WINDOW_WIDTH);
-    init_color(CFG_BORDER_WINDOW_COLOR_ACTIVE, true);
-    init_color(CFG_BORDER_WINDOW_COLOR_INACTIVE, false);
+    border_set_width(wm.border_width);
+    init_color(config.window_border_color_active, true);
+    init_color(config.window_border_color_inactive, false);
 }
 
 void border_create(struct Border* b, struct wlr_scene_tree* parent) {

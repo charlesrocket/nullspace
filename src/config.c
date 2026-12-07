@@ -38,11 +38,62 @@ static size_t permission_rule_count, permission_spec_count;
 
 static const char* const default_window_rules[] = {CFG_WINDOW_RULES};
 
-static const struct {
+struct StringKey {
     const char* key;
     char** field;
     const char* def;
-} string_keys[] = {
+};
+
+struct IntKey {
+    const char* key;
+    int* field;
+    long min, max;
+    long def;
+};
+
+struct BoolKey {
+    const char* key;
+    bool* field;
+    bool def;
+};
+
+struct FloatKey {
+    const char* key;
+    float* field;
+    float def;
+    bool (*validate)(float v, float* out);
+};
+
+static bool validate_mfact(float v, float* out) {
+    if (v > 0.0f && v < 1.0f) {
+        *out = v;
+        return true;
+    }
+
+    return false;
+}
+
+static bool validate_accel_speed(float v, float* out) {
+    if (v >= -1.0f && v <= 1.0f) {
+        *out = v;
+        return true;
+    }
+
+    if (v <= -2.0f) {
+        *out = -2.0f;
+        return true;
+    }
+
+    return false;
+}
+
+static const struct FloatKey float_keys[] = {
+    {            "mfact",             &config.mfact,           CFG_MFACT,validate_mfact          },
+    {"input_accel_speed", &config.input_accel_speed, CFG_INPUT_ACCEL_SPD,
+     validate_accel_speed},
+};
+
+static const struct StringKey string_keys[] = {
     {                   "cmd_start",                    &config.cmd_start,CFG_CMD_START                                                                          },
     {                "cursor_theme",                 &config.cursor_theme,        CFG_CURSOR_THEME},
     {                "cmd_terminal",                 &config.cmd_terminal,        CFG_CMD_TERMINAL},
@@ -77,9 +128,70 @@ static const struct {
     {              "wallpaper_path",               &config.wallpaper_path,      CFG_WALLPAPER_PATH},
 };
 
+static const struct IntKey int_keys[] = {
+    {                   "gaps",                    &config.gaps,       0,1000,           CFG_GAPS                                                                                  },
+    {            "cursor_size",             &config.cursor_size,       0,    1000,             CFG_CURSOR_SIZE},
+    {           "border_width",            &config.border_width,       0,     100,     CFG_BORDER_WINDOW_WIDTH},
+    {          "corner_radius",           &config.corner_radius,       0,      40,  CFG_ROUNDED_CORNERS_RADIUS},
+    {          "slider_height",           &config.slider_height,       0,      50,      CFG_DECO_SLIDER_HEIGHT},
+    {        "animations_move",         &config.animations.move,       0,   60000,
+     CFG_ANIM_DURATION_MOVE                                                                                   },
+    {       "animations_close",        &config.animations.close,       0,   60000,
+     CFG_ANIM_DURATION_CLOSE                                                                                  },
+    {        "animations_open",         &config.animations.open,       0,   60000,
+     CFG_ANIM_DURATION_OPEN                                                                                   },
+    {       "animations_space",        &config.animations.space,       0,   60000,
+     CFG_ANIM_DURATION_SPACE                                                                                  },
+    {      "animations_window",       &config.animations.window,       0,   60000,
+     CFG_ANIM_DURATION_WINDOW                                                                                 },
+    {               "nmasters",                &config.nmasters,       1,    1024,                CFG_NMASTERS},
+    {             "kb_rate_hz",              &config.kb_rate_hz,       1,    1000,              CFG_KB_RATE_HZ},
+    {            "kb_delay_ms",             &config.kb_delay_ms,       0,   10000,             CFG_KB_DELAY_MS},
+    {        "input_tap_state",         &config.input_tap_state, INT_MIN, INT_MAX,
+     CFG_INPUT_TAP_STATE                                                                                      },
+    {   "input_natural_scroll",    &config.input_natural_scroll, INT_MIN, INT_MAX,
+     CFG_INPUT_NATURAL_SCROLL                                                                                 },
+    {      "input_left_handed",       &config.input_left_handed, INT_MIN, INT_MAX,
+     CFG_INPUT_LEFT_HANDED                                                                                    },
+    { "input_middle_emulation",  &config.input_middle_emulation, INT_MIN, INT_MAX,
+     CFG_INPUT_MIDDLE_EMULATION                                                                               },
+    {              "input_dwt",               &config.input_dwt, INT_MIN, INT_MAX,               CFG_INPUT_DWT},
+    {             "input_drag",              &config.input_drag, INT_MIN, INT_MAX,              CFG_INPUT_DRAG},
+    {        "input_drag_lock",         &config.input_drag_lock, INT_MIN, INT_MAX,
+     CFG_INPUT_DRAG_LOCK                                                                                      },
+    {"input_three_finger_drag", &config.input_three_finger_drag, INT_MIN,
+     INT_MAX, CFG_INPUT_THREE_FINGER_DRAG                                                                     },
+    {    "input_accel_profile",     &config.input_accel_profile, INT_MIN, INT_MAX,
+     CFG_INPUT_ACCEL_PROFILE                                                                                  },
+    {     "input_click_method",      &config.input_click_method, INT_MIN, INT_MAX,
+     CFG_INPUT_CLICK_METHOD                                                                                   },
+    {    "input_scroll_method",     &config.input_scroll_method, INT_MIN, INT_MAX,
+     CFG_INPUT_SCROLL_METHOD                                                                                  },
+};
+
+static const struct BoolKey bool_keys[] = {
+    {              "smart_gaps",               &config.smart_gaps,CFG_SMART_GAPS                                                                  },
+    {       "center_overspread",        &config.center_overspread,  CFG_CENTER_OVERSPREAD},
+    {"center_when_single_stack", &config.center_when_single_stack,
+     CFG_CENTER_WHEN_SINGLE_STACK                                                        },
+    {            "focus_follow",             &config.focus_follow,       CFG_FOCUS_FOLLOW},
+    {       "focus_on_activate",        &config.focus_on_activate,  CFG_FOCUS_ON_ACTIVATE},
+    {      "animations_enabled",       &config.animations.enabled, CFG_ANIMATIONS_ENABLED},
+    {             "blur_window",              &config.blur.window,        CFG_BLUR_WINDOW},
+    {          "blur_wallpaper",           &config.blur.wallpaper,     CFG_BLUR_WALLPAPER},
+    {    "security_permissions",     &config.security_permissions,
+     CFG_SECURITY_PERMISSIONS                                                            },
+    {       "input_touchscreen",        &config.input_touchscreen,  CFG_INPUT_TOUCHSCREEN},
+    {          "input_gestures",           &config.input_gestures,     CFG_INPUT_GESTURES},
+#ifdef XWAYLAND
+    {                "xwayland",                 &config.xwayland,           CFG_XWAYLAND},
+#endif
+};
+
 static bool set_string(char** dst, const char* value) {
     char* copy = strdup(value ? value : "");
     if (!copy) return false;
+
     free(*dst);
     *dst = copy;
 
@@ -184,8 +296,15 @@ static size_t fmt_double(char* buf, size_t size, double v, int decimals) {
         frac /= 10UL;
     }
 
-    while (flen > 0 && rev_frac[0] == '0') {
-        memmove(rev_frac, rev_frac + 1, --flen);
+    // Drop trailing zeroes of the decimal part (leading in rev_frac).
+    size_t skip = 0;
+    while (skip < flen && rev_frac[skip] == '0') skip++;
+
+    if (skip > 0) {
+        for (size_t j = 0; j + skip < flen; j++)
+            rev_frac[j] = rev_frac[j + skip];
+
+        flen -= skip;
     }
 
     size_t total = wlen + (flen > 0 ? 1 + flen : 0) + (neg ? 1 : 0);
@@ -318,59 +437,22 @@ static bool append_space_rule(const char* value) {
 }
 
 static void set_defaults(void) {
-    config.security_permissions = CFG_SECURITY_PERMISSIONS;
     config.default_layout = CFG_DEFAULT_LAYOUT;
-    config.gaps = CFG_GAPS;
-    config.border_width = CFG_BORDER_WINDOW_WIDTH;
-    config.slider_height = CFG_DECO_SLIDER_HEIGHT;
-    config.corner_radius = CFG_ROUNDED_CORNERS_RADIUS;
-    config.smart_gaps = CFG_SMART_GAPS;
-    config.nmasters = CFG_NMASTERS;
-    config.cursor_size = CFG_CURSOR_SIZE;
-    config.mfact = CFG_MFACT;
-    config.center_overspread = CFG_CENTER_OVERSPREAD;
-    config.center_when_single_stack = CFG_CENTER_WHEN_SINGLE_STACK;
 
     for (size_t i = 0; i < ARRAY_LEN(default_window_rules); i++)
         append_window_rule(default_window_rules[i]);
 
-    config.animations.enabled = CFG_ANIMATIONS_ENABLED;
-    config.animations.window = CFG_ANIM_DURATION_WINDOW;
-    config.animations.space = CFG_ANIM_DURATION_SPACE;
-    config.animations.move = CFG_ANIM_DURATION_MOVE;
-    config.animations.open = CFG_ANIM_DURATION_OPEN;
-    config.animations.close = CFG_ANIM_DURATION_CLOSE;
-
-    config.blur.window = CFG_BLUR_WINDOW;
-    config.blur.wallpaper = CFG_BLUR_WALLPAPER;
-
     for (size_t i = 0; i < ARRAY_LEN(string_keys); i++)
         set_string(string_keys[i].field, string_keys[i].def);
 
-    config.focus_follow = CFG_FOCUS_FOLLOW;
-    config.focus_on_activate = CFG_FOCUS_ON_ACTIVATE;
+    for (size_t i = 0; i < ARRAY_LEN(int_keys); i++)
+        *int_keys[i].field = (int)int_keys[i].def;
 
-    config.kb_rate_hz = CFG_KB_RATE_HZ;
-    config.kb_delay_ms = CFG_KB_DELAY_MS;
+    for (size_t i = 0; i < ARRAY_LEN(bool_keys); i++)
+        *bool_keys[i].field = bool_keys[i].def;
 
-    config.input_touchscreen = CFG_INPUT_TOUCHSCREEN;
-    config.input_gestures = CFG_INPUT_GESTURES;
-    config.input_tap_state = CFG_INPUT_TAP_STATE;
-    config.input_natural_scroll = CFG_INPUT_NATURAL_SCROLL;
-    config.input_left_handed = CFG_INPUT_LEFT_HANDED;
-    config.input_middle_emulation = CFG_INPUT_MIDDLE_EMULATION;
-    config.input_dwt = CFG_INPUT_DWT;
-    config.input_drag = CFG_INPUT_DRAG;
-    config.input_drag_lock = CFG_INPUT_DRAG_LOCK;
-    config.input_three_finger_drag = CFG_INPUT_THREE_FINGER_DRAG;
-    config.input_accel_profile = CFG_INPUT_ACCEL_PROFILE;
-    config.input_accel_speed = CFG_INPUT_ACCEL_SPD;
-    config.input_click_method = CFG_INPUT_CLICK_METHOD;
-    config.input_scroll_method = CFG_INPUT_SCROLL_METHOD;
-
-#ifdef XWAYLAND
-    config.xwayland = CFG_XWAYLAND;
-#endif
+    for (size_t i = 0; i < ARRAY_LEN(float_keys); i++)
+        *float_keys[i].field = float_keys[i].def;
 }
 
 static bool has_bind(uint32_t mods, xkb_keysym_t key) {
@@ -378,6 +460,7 @@ static bool has_bind(uint32_t mods, xkb_keysym_t key) {
         if (config.binds[i].mods == mods && config.binds[i].key == key)
             return true;
     }
+
     return false;
 }
 
@@ -626,15 +709,40 @@ static void apply_default_permission_rules(void) {
 static void
 parse_key(const char* key, const char* value, bool* seen_window_rule) {
     for (size_t i = 0; i < ARRAY_LEN(string_keys); i++) {
-        if (strcmp(key, string_keys[i].key) == 0) {
-            set_string(string_keys[i].field, value);
-            return;
-        }
+        if (strcmp(key, string_keys[i].key) != 0) continue;
+        if (!set_string(string_keys[i].field, value))
+            log_warn("OOM setting '%s'", key);
+
+        return;
     }
 
-    long l;
-    bool b;
-    float f;
+    for (size_t i = 0; i < ARRAY_LEN(int_keys); i++) {
+        if (strcmp(key, int_keys[i].key) != 0) continue;
+        long l;
+        if (parse_int_in_range(
+                key, value, int_keys[i].min, int_keys[i].max, &l
+            ))
+            *int_keys[i].field = (int)l;
+
+        return;
+    }
+
+    for (size_t i = 0; i < ARRAY_LEN(bool_keys); i++) {
+        if (strcmp(key, bool_keys[i].key) != 0) continue;
+        parse_bool(key, value, bool_keys[i].field);
+        return;
+    }
+
+    for (size_t i = 0; i < ARRAY_LEN(float_keys); i++) {
+        if (strcmp(key, float_keys[i].key) != 0) continue;
+        float f;
+        if (ns_parse_float(value, &f) && float_keys[i].validate(f, &f))
+            *float_keys[i].field = f;
+        else
+            log_warn("Bad %s '%s'", key, value);
+
+        return;
+    }
 
     if (strcmp(key, "default_layout") == 0) {
         enum Layout layout;
@@ -642,59 +750,6 @@ parse_key(const char* key, const char* value, bool* seen_window_rule) {
             config.default_layout = layout;
         else
             log_warn("Bad default_layout '%s'", value);
-    } else if (strcmp(key, "gaps") == 0) {
-        if (parse_int_in_range(key, value, 0, 1000, &l)) config.gaps = (int)l;
-    } else if (strcmp(key, "cursor_size") == 0) {
-        if (parse_int_in_range(key, value, 0, 1000, &l))
-            config.cursor_size = (int)l;
-    } else if (strcmp(key, "border_width") == 0) {
-        if (parse_int_in_range(key, value, 0, 100, &l))
-            config.border_width = (int)l;
-    } else if (strcmp(key, "corner_radius") == 0) {
-        if (parse_int_in_range(key, value, 0, 40, &l))
-            config.corner_radius = (int)l;
-    } else if (strcmp(key, "slider_height") == 0) {
-        if (parse_int_in_range(key, value, 0, 50, &l))
-            config.slider_height = (int)l;
-    } else if (strcmp(key, "animations_move") == 0) {
-        if (parse_int_in_range(key, value, 0, 60000, &l))
-            config.animations.move = (int)l;
-    } else if (strcmp(key, "animations_close") == 0) {
-        if (parse_int_in_range(key, value, 0, 60000, &l))
-            config.animations.close = (int)l;
-    } else if (strcmp(key, "animations_open") == 0) {
-        if (parse_int_in_range(key, value, 0, 60000, &l))
-            config.animations.open = (int)l;
-    } else if (strcmp(key, "animations_space") == 0) {
-        if (parse_int_in_range(key, value, 0, 60000, &l))
-            config.animations.space = (int)l;
-    } else if (strcmp(key, "animations_window") == 0) {
-        if (parse_int_in_range(key, value, 0, 60000, &l))
-            config.animations.window = (int)l;
-    } else if (strcmp(key, "nmasters") == 0) {
-        if (parse_int_in_range(key, value, 1, 1024, &l))
-            config.nmasters = (int)l;
-    } else if (strcmp(key, "mfact") == 0) {
-        if (ns_parse_float(value, &f) && f > 0.0f && f < 1.0f)
-            config.mfact = f;
-        else
-            log_warn("Bad mfact '%s'", value);
-    } else if (strcmp(key, "smart_gaps") == 0) {
-        if (parse_bool(key, value, &b)) config.smart_gaps = b;
-    } else if (strcmp(key, "center_overspread") == 0) {
-        if (parse_bool(key, value, &b)) config.center_overspread = b;
-    } else if (strcmp(key, "center_when_single_stack") == 0) {
-        if (parse_bool(key, value, &b)) config.center_when_single_stack = b;
-    } else if (strcmp(key, "focus_follow") == 0) {
-        if (parse_bool(key, value, &b)) config.focus_follow = b;
-    } else if (strcmp(key, "focus_on_activate") == 0) {
-        if (parse_bool(key, value, &b)) config.focus_on_activate = b;
-    } else if (strcmp(key, "animations_enabled") == 0) {
-        if (parse_bool(key, value, &b)) config.animations.enabled = b;
-    } else if (strcmp(key, "blur_window") == 0) {
-        if (parse_bool(key, value, &b)) config.blur.window = b;
-    } else if (strcmp(key, "blur_wallpaper") == 0) {
-        if (parse_bool(key, value, &b)) config.blur.wallpaper = b;
     } else if (strcmp(key, "window_rule") == 0) {
         if (!*seen_window_rule) {
             clear_window_rules();
@@ -702,69 +757,10 @@ parse_key(const char* key, const char* value, bool* seen_window_rule) {
         }
 
         if (*value != '\0') append_window_rule(value);
-    } else if (strcmp(key, "security_permissions") == 0) {
-        if (parse_bool(key, value, &b)) config.security_permissions = b;
     } else if (strcmp(key, "permission") == 0) {
         parse_permission_rule(value);
     } else if (strcmp(key, "space_rule") == 0) {
         if (*value != '\0') append_space_rule(value);
-    } else if (strcmp(key, "kb_rate_hz") == 0) {
-        if (parse_int_in_range(key, value, 1, 1000, &l))
-            config.kb_rate_hz = (int)l;
-    } else if (strcmp(key, "kb_delay_ms") == 0) {
-        if (parse_int_in_range(key, value, 0, 10000, &l))
-            config.kb_delay_ms = (int)l;
-    } else if (strcmp(key, "input_touchscreen") == 0) {
-        if (parse_bool(key, value, &b)) config.input_touchscreen = b;
-    } else if (strcmp(key, "input_gestures") == 0) {
-        if (parse_bool(key, value, &b)) config.input_gestures = b;
-    } else if (strcmp(key, "input_tap_state") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_tap_state = (int)l;
-    } else if (strcmp(key, "input_natural_scroll") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_natural_scroll = (int)l;
-    } else if (strcmp(key, "input_left_handed") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_left_handed = (int)l;
-    } else if (strcmp(key, "input_middle_emulation") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_middle_emulation = (int)l;
-    } else if (strcmp(key, "input_dwt") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_dwt = (int)l;
-    } else if (strcmp(key, "input_drag") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_drag = (int)l;
-    } else if (strcmp(key, "input_drag_lock") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_drag_lock = (int)l;
-    } else if (strcmp(key, "input_three_finger_drag") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_three_finger_drag = (int)l;
-    } else if (strcmp(key, "input_accel_profile") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_accel_profile = (int)l;
-    } else if (strcmp(key, "input_accel_speed") == 0) {
-        if (!ns_parse_float(value, &f)) {
-            log_warn("Bad input_accel_speed '%s'", value);
-        } else if (f >= -1.0f && f <= 1.0f) {
-            config.input_accel_speed = f;
-        } else if (f <= -2.0f) {
-            config.input_accel_speed = -2.0f;
-        } else {
-            log_warn("Bad input_accel_speed '%s'", value);
-        }
-    } else if (strcmp(key, "input_click_method") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_click_method = (int)l;
-    } else if (strcmp(key, "input_scroll_method") == 0) {
-        if (parse_int_in_range(key, value, INT_MIN, INT_MAX, &l))
-            config.input_scroll_method = (int)l;
-#ifdef XWAYLAND
-    } else if (strcmp(key, "xwayland") == 0) {
-        if (parse_bool(key, value, &b)) config.xwayland = b;
-#endif
     } else if (strcmp(key, "bind") == 0) {
         parse_bind(value);
     } else {
@@ -908,7 +904,7 @@ static bool write_default_config(const char* path) {
 
     ok = ok && w_str(fd, "\n");
 
-    ok = ok && w_kv_long(fd, "animations_enabled", config.animations.enabled);
+    ok = ok && w_kv_bool(fd, "animations_enabled", config.animations.enabled);
     ok = ok && w_kv_long(fd, "animations_window", config.animations.window);
     ok = ok && w_kv_long(fd, "animations_space", config.animations.space);
     ok = ok && w_kv_long(fd, "animations_move", config.animations.move);
@@ -916,11 +912,14 @@ static bool write_default_config(const char* path) {
     ok = ok && w_kv_long(fd, "animations_close", config.animations.close);
 
     ok = ok && w_str(fd, "\n");
+
     ok = ok
       && w_kv_bool(fd, "security_permissions", config.security_permissions);
+    ok = ok && w_kv_str(fd, "permission", "*,*,ask");
 
     ok = ok && w_str(fd, "\n");
 
+    ok = ok && w_kv_str(fd, "space_rule", "id:0,layout:float");
     for (size_t i = 0; ok && i < config.window_rule_count; i++)
         ok = w_kv_str(fd, "window_rule", config.window_rules[i]);
 
@@ -1098,13 +1097,13 @@ static void load_user_config(const char* path) {
         return;
     }
 
-    log_warn("Using built-in defaults");
+    log_info("Using built-in defaults");
 }
 
 void config_init(void) {
     if (initialized) return;
 
-    memset(&config, 0, sizeof(config));
+    config = (struct Config){0};
     set_defaults();
     apply_default_permission_rules();
     initialized = true;
@@ -1117,7 +1116,8 @@ void config_init(void) {
 
     build_binds();
     log_info(
-        "Security permissions: %s", config.security_permissions ? "ON" : "OFF"
+        "Permissions %s",
+        config.security_permissions ? "activated" : "deactivated"
     );
 
     if (permission_spec_count > 0) {
@@ -1139,7 +1139,7 @@ void config_finish(void) {
     for (size_t i = 0; i < config.bind_count; i++) free(config.binds[i].arg);
     free(config.binds);
 
-    memset(&config, 0, sizeof(config));
+    config = (struct Config){0};
     permission_rule_count = permission_spec_count = 0;
     wrote_default = false;
     initialized = false;
@@ -1171,7 +1171,7 @@ bool config_persist_permission(
     size_t ilen = strlen(id);
     if (isspace((unsigned char)id[0]) || isspace((unsigned char)id[ilen - 1])) {
         log_warn(
-            "Refusing to persist rule with leading/trailing whitespace in id"
+            "Refusing to persist rule with leading/trailing whitespace in ID"
         );
 
         return false;
@@ -1189,21 +1189,10 @@ bool config_persist_permission(
         return false;
     }
 
-    char line[1024];
-    int n = snprintf(
-        line, sizeof(line),
-        "\n# AUTO-ADDED\n"
-        "permission = %s,%s,%s\n",
-        id, type, mode
-    );
+    bool ok = w_str(fd, "\n# AUTO-ADDED\npermission = ") && w_str(fd, id)
+           && w_str(fd, ",") && w_str(fd, type) && w_str(fd, ",")
+           && w_str(fd, mode) && w_str(fd, "\n");
 
-    if (n < 0 || (size_t)n >= sizeof(line)) {
-        close(fd);
-        log_warn("Permission rule too long to persist");
-        return false;
-    }
-
-    bool ok = write_all(fd, line, (size_t)n);
     if (!ok) log_warn("write('%s'): %s", path, strerror(errno));
     close(fd);
 

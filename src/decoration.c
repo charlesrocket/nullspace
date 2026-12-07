@@ -590,7 +590,7 @@ void deco_update_shadow(struct Window* window) {
     }
 
     const int M = shadow_margin();
-    const int cw = w + 2 * M, ch = h + DECO_TAB_H + 2 * M;
+    const int cw = w + 2 * M, ch = h + config.slider_height + 2 * M;
 
     struct ShadowBuf* sb = calloc(1, sizeof(*sb));
     if (sb == NULL) return;
@@ -622,14 +622,14 @@ void deco_update_shadow(struct Window* window) {
     }
 
     for (int j = 0; j < ch; j++) {
-        const float y = (float)(j - M - DECO_TAB_H) + 0.5f;
+        const float y = (float)(j - M - config.slider_height) + 0.5f;
         wy[j] = box_cov(y, 0.0f, (float)h, inv);
 
-        ty[j] = box_cov(y, (float)-DECO_TAB_H, (float)bw, inv);
+        ty[j] = box_cov(y, (float)-config.slider_height, (float)bw, inv);
     }
 
     for (int j = 0; j < ch; j++) {
-        const float y = (float)(j - M - DECO_TAB_H) + 0.5f;
+        const float y = (float)(j - M - config.slider_height) + 0.5f;
         uint32_t* row = sb->data + (size_t)j * (size_t)cw;
 
         for (int i = 0; i < cw; i++) {
@@ -646,8 +646,8 @@ void deco_update_shadow(struct Window* window) {
                     SHADOW_CUT_GROW
                 ),
                 rrect_cover(
-                    x, y, (float)tab_x, (float)-DECO_TAB_H,
-                    (float)(tab_w + 2 * bw), (float)(DECO_TAB_H + bw),
+                    x, y, (float)tab_x, (float)-config.slider_height,
+                    (float)(tab_w + 2 * bw), (float)(config.slider_height + bw),
                     (float)(tab_r + bw), (float)(tab_r + bw), 0.0f, 0.0f,
                     SHADOW_CUT_GROW
                 )
@@ -666,7 +666,9 @@ void deco_update_shadow(struct Window* window) {
     wlr_buffer_drop(&sb->base);
     wlr_scene_buffer_set_dest_size(deco->shadow, cw, ch);
 
-    wlr_scene_node_set_position(&deco->shadow->node, -M, -DECO_TAB_H - M);
+    wlr_scene_node_set_position(
+        &deco->shadow->node, -M, -config.slider_height - M
+    );
 
     memcpy(deco->shadow_key, key, sizeof key);
     deco->shadow_key_valid = true;
@@ -782,9 +784,11 @@ void deco_update_blur(struct Window* window) {
     if (deco->blur_tab != NULL && deco->tab_w > 0) {
         const uint16_t tab_r = (uint16_t)tab_corner_radius(deco->tab_w);
 
-        wlr_scene_blur_set_size(deco->blur_tab, deco->tab_w, DECO_TAB_H);
+        wlr_scene_blur_set_size(
+            deco->blur_tab, deco->tab_w, config.slider_height
+        );
         wlr_scene_node_set_position(
-            &deco->blur_tab->node, bw + deco->tab_x, bw - DECO_TAB_H
+            &deco->blur_tab->node, bw + deco->tab_x, bw - config.slider_height
         );
 
         struct fx_corner_radii radii = {
@@ -803,7 +807,7 @@ static int32_t tab_corner_radius(int32_t tab_w) {
 
     int32_t r = (int32_t)wm.rounded_corners_radius;
     if (r > tab_w / 2) r = tab_w / 2;
-    if (r > DECO_TAB_H) r = DECO_TAB_H;
+    if (r > config.slider_height) r = config.slider_height;
 
     return r < 0 ? 0 : r;
 }
@@ -830,7 +834,7 @@ update_tab_border(struct Window* window, const struct Decoration* deco) {
 
     border_update(
         &window->border_tab,
-        (struct wlr_box){deco->tab_x, 0, deco->tab_w, DECO_TAB_H},
+        (struct wlr_box){deco->tab_x, 0, deco->tab_w, config.slider_height},
         (struct fx_corner_radii){.top_left = r, .top_right = r}, true
     );
 }
@@ -878,7 +882,7 @@ layout_button(struct DecoButton* b, int32_t x, int32_t y, bool enabled) {
     if (b->hit != NULL) {
         wlr_scene_node_set_position(&b->hit->node, -DECO_BTN_HIT_SLOP, -y);
         wlr_scene_rect_set_size(
-            b->hit, DECO_BTN + 2 * DECO_BTN_HIT_SLOP, DECO_TAB_H
+            b->hit, DECO_BTN + 2 * DECO_BTN_HIT_SLOP, config.slider_height
         );
     }
 }
@@ -889,10 +893,10 @@ static void layout_tab(struct Decoration* deco, int32_t tab_w) {
     deco->tab_w = tab_w;
 
     const int32_t bx = deco->tab_x;
-    const int32_t by = (DECO_TAB_H - DECO_BTN) / 2;
+    const int32_t by = (config.slider_height - DECO_BTN) / 2;
 
     wlr_scene_node_set_position(&deco->tab->node, bx, 0);
-    wlr_scene_rect_set_size(deco->tab, tab_w, DECO_TAB_H);
+    wlr_scene_rect_set_size(deco->tab, tab_w, config.slider_height);
 
     update_tab_corners(deco, tab_w);
 
@@ -921,7 +925,7 @@ static void layout_tab(struct Decoration* deco, int32_t tab_w) {
             if (th <= 0) th = DECO_BTN;
 
             const int32_t text_x = bx + 3 * DECO_BTN_PAD + 2 * DECO_BTN - 1;
-            int32_t text_y = (DECO_TAB_H - th) / 2;
+            int32_t text_y = (config.slider_height - th) / 2;
             if (text_y < 0) text_y = 0;
 
             wlr_scene_node_set_position(
@@ -955,7 +959,7 @@ static bool button_create(
     }
 
     b->hit = wlr_scene_rect_create(
-        b->tree, DECO_BTN + 2 * DECO_BTN_HIT_SLOP, DECO_TAB_H, clear
+        b->tree, DECO_BTN + 2 * DECO_BTN_HIT_SLOP, config.slider_height, clear
     );
 
     return b->hit != NULL;
@@ -978,7 +982,9 @@ void deco_create(struct Window* window) {
         free(deco);
         return;
     }
-    wlr_scene_node_set_position(&deco->tree->node, bw, bw - DECO_TAB_H);
+    wlr_scene_node_set_position(
+        &deco->tree->node, bw, bw - config.slider_height
+    );
 
     shadow_node_create(deco, window);
 
@@ -996,7 +1002,7 @@ void deco_create(struct Window* window) {
     premul_copy(tab_initial, wm.deco_color_inactive);
 
     deco->tab = wlr_scene_rect_create(
-        deco->tree, DECO_TAB_MAX_W, DECO_TAB_H, tab_initial
+        deco->tree, DECO_TAB_MAX_W, config.slider_height, tab_initial
     );
 
     bool ok = deco->tab != NULL;
@@ -1087,7 +1093,9 @@ void deco_update_position(struct Window* window) {
     if (deco->tab_x < 0) deco->tab_x = 0;
 
     const int32_t bw = window_border_width(window);
-    wlr_scene_node_set_position(&deco->tree->node, bw, bw - DECO_TAB_H);
+    wlr_scene_node_set_position(
+        &deco->tree->node, bw, bw - config.slider_height
+    );
 
     layout_tab(deco, tab_w);
     update_tab_border(window, deco);

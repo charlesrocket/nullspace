@@ -574,30 +574,30 @@ void wm_init(void) {
     wm.center_overspread = config.center_overspread;
     wm.center_when_single_stack = config.center_when_single_stack;
     wm.rounded_corners_radius = config.corner_radius;
-
-    if (!ns_parse_hex_color(CFG_DECO_COLOR_ACTIVE, wm.deco_color_active))
-        log_warn("Bad default CFG_DECO_COLOR_ACTIVE");
-    if (!ns_parse_hex_color(CFG_DECO_COLOR_INACTIVE, wm.deco_color_inactive))
-        log_warn("Bad default CFG_DECO_COLOR_INACTIVE");
+    wm.border_width = config.border_width;
+    if (!ns_parse_hex_color(config.deco_color_active, wm.deco_color_active))
+        log_warn("Bad deco_color_active");
+    if (!ns_parse_hex_color(config.deco_color_inactive, wm.deco_color_inactive))
+        log_warn("Bad deco_color_inactive");
     if (!ns_parse_hex_color(
-            CFG_DECO_COLOR_BUTTON_INACTIVE, wm.deco_color_button_inactive
+            config.deco_color_button_inactive, wm.deco_color_button_inactive
         ))
-        log_warn("Bad default CFG_DECO_COLOR_BUTTON_INACTIVE");
-
-    if (!ns_parse_hex_color(
-            CFG_DECO_COLOR_BUTTON_ACTIVE, wm.deco_color_button_active
-        ))
-        log_warn("Bad default CFG_DECO_COLOR_BUTTON_ACTIVE");
+        log_warn("Bad deco_color_button_inactive");
 
     if (!ns_parse_hex_color(
-            CFG_DECO_COLOR_FONT_ACTIVE, wm.deco_color_font_active
+            config.deco_color_button_active, wm.deco_color_button_active
         ))
-        log_warn("Bad default CFG_DECO_COLOR_FONT");
+        log_warn("Bad deco_color_button_active");
 
     if (!ns_parse_hex_color(
-            CFG_DECO_COLOR_FONT_INACTIVE, wm.deco_color_font_inactive
+            config.deco_color_font_active, wm.deco_color_font_active
         ))
-        log_warn("Bad default CFG_DECO_COLOR_FONT");
+        log_warn("Bad deco_color_font_active");
+
+    if (!ns_parse_hex_color(
+            config.deco_color_font_inactive, wm.deco_color_font_inactive
+        ))
+        log_warn("Bad deco_color_font_inactive");
 
     wm.animations.enabled = config.animations.enabled;
     wm.animations.open_from_top = CFG_ANIM_OPEN_FROM_TOP;
