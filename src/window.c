@@ -231,7 +231,20 @@ int32_t window_border_width(const struct Window* w) {
 
 static uint16_t radius_u16(int32_t r) { return r > 0 ? (uint16_t)r : 0; }
 
+static void window_sync_offsets(struct Window* w) {
+    if (w->scene_tree == NULL) return;
+
+    const int32_t bw = window_border_width(w);
+    wlr_scene_node_set_position(&w->scene_tree->node, bw, bw);
+
+    if (w->popup_tree != NULL && w->pos_valid) {
+        wlr_scene_node_set_position(&w->popup_tree->node, w->x + bw, w->y + bw);
+    }
+}
+
 static void window_update_border(struct Window* window) {
+    window_sync_offsets(window);
+
     if (window->fullscreen) {
         border_hide(&window->border);
         return;
