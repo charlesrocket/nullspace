@@ -243,11 +243,11 @@ void help_show(void) {
     const int by = out->pos_y + (out->height - bh) / 2;
 
     uint16_t r = 0;
-    if (CFG_ROUNDED_CORNERS_RADIUS && CFG_ROUNDED_CORNERS_RADIUS > 0) {
+    if (config.corner_radius > 0) {
         const int lim = (bw < bh ? bw : bh) / 2;
-        r = (uint16_t)((int)CFG_ROUNDED_CORNERS_RADIUS > lim
+        r = (uint16_t)((int)config.corner_radius > lim
                            ? lim
-                           : CFG_ROUNDED_CORNERS_RADIUS);
+                           : config.corner_radius);
     }
 
     if (r > 0) {
