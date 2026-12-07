@@ -847,6 +847,7 @@ static bool write_default_config(const char* path) {
       && w_kv_str(fd, "default_layout", ns_layout_name(config.default_layout));
     ok = ok && w_kv_long(fd, "gaps", config.gaps);
     ok = ok && w_kv_long(fd, "cursor_size", config.cursor_size);
+    ok = ok && w_kv_str(fd, "cursor_theme", config.cursor_theme);
     ok = ok && w_kv_bool(fd, "smart_gaps", config.smart_gaps);
     ok = ok && w_kv_long(fd, "nmasters", config.nmasters);
     ok = ok && w_kv_long(fd, "border_width", config.border_width);
@@ -862,8 +863,8 @@ static bool write_default_config(const char* path) {
       );
 
     ok = ok && w_str(fd, "\n");
+
     ok = ok && w_kv_str(fd, "cmd_start", config.cmd_start);
-    ok = ok && w_kv_str(fd, "cursor_theme", config.cursor_theme);
     ok = ok && w_kv_str(fd, "cmd_terminal", config.cmd_terminal);
     ok = ok && w_kv_str(fd, "cmd_f1", config.cmd_f1);
     ok = ok && w_kv_str(fd, "cmd_f2", config.cmd_f2);
@@ -875,6 +876,9 @@ static bool write_default_config(const char* path) {
     ok = ok && w_kv_str(fd, "cmd_f8", config.cmd_f8);
     ok = ok && w_kv_str(fd, "cmd_f9", config.cmd_f9);
     ok = ok && w_kv_str(fd, "cmd_f10", config.cmd_f10);
+
+    ok = ok && w_str(fd, "\n");
+
     ok = ok && w_kv_str(fd, "deco_font", config.deco_font);
     ok = ok && w_kv_str(fd, "deco_color_active", config.deco_color_active);
     ok = ok && w_kv_str(fd, "deco_color_inactive", config.deco_color_inactive);
@@ -902,6 +906,8 @@ static bool write_default_config(const char* path) {
              config.window_border_color_inactive
       );
 
+    ok = ok && w_str(fd, "\n");
+
     ok = ok && w_kv_long(fd, "animations_enabled", config.animations.enabled);
     ok = ok && w_kv_long(fd, "animations_window", config.animations.window);
     ok = ok && w_kv_long(fd, "animations_space", config.animations.space);
@@ -912,14 +918,19 @@ static bool write_default_config(const char* path) {
     ok = ok && w_str(fd, "\n");
     ok = ok
       && w_kv_bool(fd, "security_permissions", config.security_permissions);
+
+    ok = ok && w_str(fd, "\n");
+
     for (size_t i = 0; ok && i < config.window_rule_count; i++)
         ok = w_kv_str(fd, "window_rule", config.window_rules[i]);
 
     ok = ok && w_str(fd, "\n");
+
     ok = ok && w_kv_bool(fd, "focus_follow", config.focus_follow);
     ok = ok && w_kv_bool(fd, "focus_on_activate", config.focus_on_activate);
 
     ok = ok && w_str(fd, "\n");
+
     ok = ok && w_kv_str(fd, "kb_options", config.kb_options);
     ok = ok && w_kv_str(fd, "kb_layouts", config.kb_layouts);
     ok = ok && w_kv_long(fd, "kb_rate_hz", config.kb_rate_hz);
@@ -956,6 +967,7 @@ static bool write_default_config(const char* path) {
     ok = ok && w_str(fd, "\n");
     ok = ok && w_kv_str(fd, "wallpaper_path", config.wallpaper_path);
 #ifdef XWAYLAND
+    ok = ok && w_str(fd, "\n");
     ok = ok && w_kv_bool(fd, "xwayland", config.xwayland);
 #endif
 
