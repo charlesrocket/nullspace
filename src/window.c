@@ -211,7 +211,7 @@ apply_radius(struct wlr_scene_buffer* buf, int sx, int sy, void* data) {
 }
 
 static int corner_radius_for(const struct Window* window) {
-    if (!wm.rounded_corners || window->fullscreen) return 0;
+    if (wm.rounded_corners_radius < 2 || window->fullscreen) return 0;
 
     int r = wm.rounded_corners_radius;
     if (r < 0) r = 0;

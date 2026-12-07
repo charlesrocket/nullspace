@@ -132,8 +132,7 @@
 // 0 no_scroll | 1 two_finger | 2 edge | 4 on_button_down
 #define CFG_INPUT_SCROLL_METHOD            -1
 
-#define CFG_ROUNDED_CORNERS_ENABLED        true
-#define CFG_ROUNDED_CORNERS_RADIUS         8 // minimum is 2
+#define CFG_ROUNDED_CORNERS_RADIUS         8 // minimum is 2 (1/0 to disable)
 
 #define CFG_DECO_COLOR_ACTIVE              "#000000aa"
 #define CFG_DECO_COLOR_INACTIVE            "#000000aa"
@@ -218,22 +217,39 @@ struct UserBind {
     enum Action action;
 };
 
-struct Config {
+struct Animations {
+    int window, space, open, close, move;
+    bool enabled;
+};
+
+struct Blur {
+    bool window, wallpaper;
+};
+
+struct Config { // TODO fragment primitives
     struct UserBind* binds;
 
     int input_tap_state, input_natural_scroll, input_left_handed,
         input_middle_emulation, input_dwt, input_drag, input_drag_lock,
         input_three_finger_drag, input_accel_profile, input_click_method,
         input_scroll_method, kb_rate_hz, kb_delay_ms, nmasters, gaps,
-        cursor_size;
+        cursor_size, border_width, slider_height, corner_radius;
 
-    char *cursor_theme, *cmd_f1, *cmd_f2, *cmd_f3, *cmd_f4, *cmd_f5, *cmd_f6,
-        *cmd_f7, *cmd_f8, *cmd_f9, *cmd_f10, *cmd_start, *cmd_terminal,
-        *kb_options, *kb_layouts, *wallpaper_path;
+    char *cursor_theme, // pointer
+        *cmd_f1, *cmd_f2, *cmd_f3, *cmd_f4, *cmd_f5, *cmd_f6, *cmd_f7, *cmd_f8,
+        *cmd_f9, *cmd_f10, *cmd_start, *cmd_terminal, // comands
+        *kb_options, *kb_layouts,                     // kb
+        *window_border_color_active, *window_border_color_inactive,
+        *deco_color_active, *deco_color_inactive, *deco_color_font_active,
+        *deco_color_font_inactive, *deco_color_button_active,
+        *deco_color_button_inactive, *deco_font, // decorations
+        *wallpaper_path;
 
     char **window_rules, **space_rules;
 
     enum Layout default_layout;
+    struct Animations animations;
+    struct Blur blur;
 
     size_t window_rule_count, space_rule_count, bind_count;
 

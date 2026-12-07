@@ -43,22 +43,38 @@ static const struct {
     char** field;
     const char* def;
 } string_keys[] = {
-    {     "cmd_start",      &config.cmd_start,      CFG_CMD_START},
-    {  "cursor_theme",   &config.cursor_theme,   CFG_CURSOR_THEME},
-    {  "cmd_terminal",   &config.cmd_terminal,   CFG_CMD_TERMINAL},
-    {        "cmd_f1",         &config.cmd_f1,         CFG_CMD_F1},
-    {        "cmd_f2",         &config.cmd_f2,         CFG_CMD_F2},
-    {        "cmd_f3",         &config.cmd_f3,         CFG_CMD_F3},
-    {        "cmd_f4",         &config.cmd_f4,         CFG_CMD_F4},
-    {        "cmd_f5",         &config.cmd_f5,         CFG_CMD_F5},
-    {        "cmd_f6",         &config.cmd_f6,         CFG_CMD_F6},
-    {        "cmd_f7",         &config.cmd_f7,         CFG_CMD_F7},
-    {        "cmd_f8",         &config.cmd_f8,         CFG_CMD_F8},
-    {        "cmd_f9",         &config.cmd_f9,         CFG_CMD_F9},
-    {       "cmd_f10",        &config.cmd_f10,        CFG_CMD_F10},
-    {    "kb_options",     &config.kb_options,     CFG_KB_OPTIONS},
-    {    "kb_layouts",     &config.kb_layouts,     CFG_KB_LAYOUTS},
-    {"wallpaper_path", &config.wallpaper_path, CFG_WALLPAPER_PATH},
+    {                   "cmd_start",                    &config.cmd_start,CFG_CMD_START                                                                          },
+    {                "cursor_theme",                 &config.cursor_theme,        CFG_CURSOR_THEME},
+    {                "cmd_terminal",                 &config.cmd_terminal,        CFG_CMD_TERMINAL},
+    {                      "cmd_f1",                       &config.cmd_f1,              CFG_CMD_F1},
+    {                      "cmd_f2",                       &config.cmd_f2,              CFG_CMD_F2},
+    {                      "cmd_f3",                       &config.cmd_f3,              CFG_CMD_F3},
+    {                      "cmd_f4",                       &config.cmd_f4,              CFG_CMD_F4},
+    {                      "cmd_f5",                       &config.cmd_f5,              CFG_CMD_F5},
+    {                      "cmd_f6",                       &config.cmd_f6,              CFG_CMD_F6},
+    {                      "cmd_f7",                       &config.cmd_f7,              CFG_CMD_F7},
+    {                      "cmd_f8",                       &config.cmd_f8,              CFG_CMD_F8},
+    {                      "cmd_f9",                       &config.cmd_f9,              CFG_CMD_F9},
+    {                     "cmd_f10",                      &config.cmd_f10,             CFG_CMD_F10},
+    {                  "kb_options",                   &config.kb_options,          CFG_KB_OPTIONS},
+    {                  "kb_layouts",                   &config.kb_layouts,          CFG_KB_LAYOUTS},
+    {                   "deco_font",                    &config.deco_font,           CFG_DECO_FONT},
+    {           "deco_color_active",            &config.deco_color_active,   CFG_DECO_COLOR_ACTIVE},
+    {         "deco_color_inactive",          &config.deco_color_inactive, CFG_DECO_COLOR_INACTIVE},
+    {    "deco_color_button_active",     &config.deco_color_button_active,
+     CFG_DECO_COLOR_BUTTON_ACTIVE                                                                 },
+    {  "deco_color_button_inactive",   &config.deco_color_button_inactive,
+     CFG_DECO_COLOR_BUTTON_INACTIVE                                                               },
+    {      "deco_color_font_active",       &config.deco_color_font_active,
+     CFG_DECO_COLOR_FONT_ACTIVE                                                                   },
+    {    "deco_color_font_inactive",     &config.deco_color_font_inactive,
+     CFG_DECO_COLOR_FONT_INACTIVE                                                                 },
+    {  "window_border_color_active",   &config.window_border_color_active,
+     CFG_BORDER_WINDOW_COLOR_ACTIVE                                                               },
+    {"window_border_color_inactive", &config.window_border_color_inactive,
+     CFG_BORDER_WINDOW_COLOR_INACTIVE                                                             },
+
+    {              "wallpaper_path",               &config.wallpaper_path,      CFG_WALLPAPER_PATH},
 };
 
 static bool set_string(char** dst, const char* value) {
@@ -305,12 +321,22 @@ static void set_defaults(void) {
     config.security_permissions = CFG_SECURITY_PERMISSIONS;
     config.default_layout = CFG_DEFAULT_LAYOUT;
     config.gaps = CFG_GAPS;
+    config.border_width = CFG_BORDER_WINDOW_WIDTH;
+    config.slider_height = CFG_DECO_SLIDER_HEIGHT;
+    config.corner_radius = CFG_ROUNDED_CORNERS_RADIUS;
     config.smart_gaps = CFG_SMART_GAPS;
     config.nmasters = CFG_NMASTERS;
     config.cursor_size = CFG_CURSOR_SIZE;
     config.mfact = CFG_MFACT;
     config.center_overspread = CFG_CENTER_OVERSPREAD;
     config.center_when_single_stack = CFG_CENTER_WHEN_SINGLE_STACK;
+
+    config.animations.enabled = CFG_ANIMATIONS_ENABLED;
+    config.animations.window = CFG_ANIM_DURATION_WINDOW;
+    config.animations.space = CFG_ANIM_DURATION_SPACE;
+    config.animations.move = CFG_ANIM_DURATION_MOVE;
+    config.animations.open = CFG_ANIM_DURATION_OPEN;
+    config.animations.close = CFG_ANIM_DURATION_CLOSE;
 
     for (size_t i = 0; i < ARRAY_LEN(string_keys); i++)
         set_string(string_keys[i].field, string_keys[i].def);
@@ -323,6 +349,17 @@ static void set_defaults(void) {
 
     config.kb_rate_hz = CFG_KB_RATE_HZ;
     config.kb_delay_ms = CFG_KB_DELAY_MS;
+
+    config.deco_font = CFG_DECO_FONT;
+    config.deco_color_active = CFG_DECO_COLOR_ACTIVE;
+    config.deco_color_inactive = CFG_DECO_COLOR_INACTIVE;
+    config.deco_color_font_active = CFG_DECO_COLOR_FONT_ACTIVE;
+    config.deco_color_font_inactive = CFG_DECO_COLOR_FONT_INACTIVE;
+    config.deco_color_button_active = CFG_DECO_COLOR_BUTTON_ACTIVE;
+    config.deco_color_button_inactive = CFG_DECO_COLOR_BUTTON_INACTIVE;
+
+    config.window_border_color_active = CFG_BORDER_WINDOW_COLOR_ACTIVE;
+    config.window_border_color_inactive = CFG_BORDER_WINDOW_COLOR_INACTIVE;
 
     config.input_touchscreen = CFG_INPUT_TOUCHSCREEN;
     config.input_gestures = CFG_INPUT_GESTURES;
@@ -618,6 +655,30 @@ parse_key(const char* key, const char* value, bool* seen_window_rule) {
     } else if (strcmp(key, "cursor_size") == 0) {
         if (parse_int_in_range(key, value, 0, 1000, &l))
             config.cursor_size = (int)l;
+    } else if (strcmp(key, "border_width") == 0) {
+        if (parse_int_in_range(key, value, 0, 100, &l))
+            config.border_width = (int)l;
+    } else if (strcmp(key, "corner_radius") == 0) {
+        if (parse_int_in_range(key, value, 0, 40, &l))
+            config.corner_radius = (int)l;
+    } else if (strcmp(key, "slider_height") == 0) {
+        if (parse_int_in_range(key, value, 0, 50, &l))
+            config.slider_height = (int)l;
+    } else if (strcmp(key, "animations_move") == 0) {
+        if (parse_int_in_range(key, value, 0, 60000, &l))
+            config.animations.move = (int)l;
+    } else if (strcmp(key, "animations_close") == 0) {
+        if (parse_int_in_range(key, value, 0, 60000, &l))
+            config.animations.close = (int)l;
+    } else if (strcmp(key, "animations_open") == 0) {
+        if (parse_int_in_range(key, value, 0, 60000, &l))
+            config.animations.open = (int)l;
+    } else if (strcmp(key, "animations_space") == 0) {
+        if (parse_int_in_range(key, value, 0, 60000, &l))
+            config.animations.space = (int)l;
+    } else if (strcmp(key, "animations_window") == 0) {
+        if (parse_int_in_range(key, value, 0, 60000, &l))
+            config.animations.window = (int)l;
     } else if (strcmp(key, "nmasters") == 0) {
         if (parse_int_in_range(key, value, 1, 1024, &l))
             config.nmasters = (int)l;
@@ -636,6 +697,12 @@ parse_key(const char* key, const char* value, bool* seen_window_rule) {
         if (parse_bool(key, value, &b)) config.focus_follow = b;
     } else if (strcmp(key, "focus_on_activate") == 0) {
         if (parse_bool(key, value, &b)) config.focus_on_activate = b;
+    } else if (strcmp(key, "animations_enabled") == 0) {
+        if (parse_bool(key, value, &b)) config.animations.enabled = b;
+    } else if (strcmp(key, "blur_window") == 0) {
+        if (parse_bool(key, value, &b)) config.blur.window = b;
+    } else if (strcmp(key, "blur_wallpaper") == 0) {
+        if (parse_bool(key, value, &b)) config.blur.wallpaper = b;
     } else if (strcmp(key, "window_rule") == 0) {
         if (!*seen_window_rule) {
             clear_window_rules();
@@ -790,7 +857,12 @@ static bool write_default_config(const char* path) {
     ok = ok && w_kv_long(fd, "cursor_size", config.cursor_size);
     ok = ok && w_kv_bool(fd, "smart_gaps", config.smart_gaps);
     ok = ok && w_kv_long(fd, "nmasters", config.nmasters);
+    ok = ok && w_kv_long(fd, "border_width", config.border_width);
+    ok = ok && w_kv_long(fd, "corner_radius", config.corner_radius);
+    ok = ok && w_kv_long(fd, "slider_height", config.slider_height);
     ok = ok && w_kv_float(fd, "mfact", (double)config.mfact, 3);
+    ok = ok && w_kv_bool(fd, "blur_window", config.blur.window);
+    ok = ok && w_kv_bool(fd, "blur_wallpaper", config.blur.wallpaper);
     ok = ok && w_kv_bool(fd, "center_overspread", config.center_overspread);
     ok = ok
       && w_kv_bool(
@@ -811,6 +883,39 @@ static bool write_default_config(const char* path) {
     ok = ok && w_kv_str(fd, "cmd_f8", config.cmd_f8);
     ok = ok && w_kv_str(fd, "cmd_f9", config.cmd_f9);
     ok = ok && w_kv_str(fd, "cmd_f10", config.cmd_f10);
+    ok = ok && w_kv_str(fd, "deco_font", config.deco_font);
+    ok = ok && w_kv_str(fd, "deco_color_active", config.deco_color_active);
+    ok = ok && w_kv_str(fd, "deco_color_inactive", config.deco_color_inactive);
+    ok = ok
+      && w_kv_str(fd, "deco_color_font_active", config.deco_color_font_active);
+    ok = ok
+      && w_kv_str(
+             fd, "deco_color_font_inactive", config.deco_color_font_inactive
+      );
+    ok = ok
+      && w_kv_str(
+             fd, "deco_color_button_active", config.deco_color_button_active
+      );
+    ok = ok
+      && w_kv_str(
+             fd, "deco_color_button_inactive", config.deco_color_button_inactive
+      );
+    ok = ok
+      && w_kv_str(
+             fd, "window_border_color_active", config.window_border_color_active
+      );
+    ok = ok
+      && w_kv_str(
+             fd, "window_border_color_inactive",
+             config.window_border_color_inactive
+      );
+
+    ok = ok && w_kv_long(fd, "animations_enabled", config.animations.enabled);
+    ok = ok && w_kv_long(fd, "animations_window", config.animations.window);
+    ok = ok && w_kv_long(fd, "animations_space", config.animations.space);
+    ok = ok && w_kv_long(fd, "animations_move", config.animations.move);
+    ok = ok && w_kv_long(fd, "animations_open", config.animations.open);
+    ok = ok && w_kv_long(fd, "animations_close", config.animations.close);
 
     ok = ok && w_str(fd, "\n");
     ok = ok

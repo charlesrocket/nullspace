@@ -573,9 +573,7 @@ void wm_init(void) {
     wm.mfact = config.mfact;
     wm.center_overspread = config.center_overspread;
     wm.center_when_single_stack = config.center_when_single_stack;
-
-    wm.rounded_corners = CFG_ROUNDED_CORNERS_ENABLED;
-    wm.rounded_corners_radius = CFG_ROUNDED_CORNERS_RADIUS;
+    wm.rounded_corners_radius = config.corner_radius;
 
     if (!ns_parse_hex_color(CFG_DECO_COLOR_ACTIVE, wm.deco_color_active))
         log_warn("Bad default CFG_DECO_COLOR_ACTIVE");
@@ -601,13 +599,13 @@ void wm_init(void) {
         ))
         log_warn("Bad default CFG_DECO_COLOR_FONT");
 
-    wm.animations.enabled = CFG_ANIMATIONS_ENABLED;
+    wm.animations.enabled = config.animations.enabled;
     wm.animations.open_from_top = CFG_ANIM_OPEN_FROM_TOP;
-    wm.animations.duration_window = CFG_ANIM_DURATION_WINDOW;
-    wm.animations.duration_move = CFG_ANIM_DURATION_MOVE;
-    wm.animations.duration_open = CFG_ANIM_DURATION_OPEN;
-    wm.animations.duration_close = CFG_ANIM_DURATION_CLOSE;
-    wm.animations.duration_space = CFG_ANIM_DURATION_SPACE;
+    wm.animations.duration_window = config.animations.window;
+    wm.animations.duration_move = config.animations.move;
+    wm.animations.duration_open = config.animations.open;
+    wm.animations.duration_close = config.animations.close;
+    wm.animations.duration_space = config.animations.space;
 
     wm.wallpaper.path = strdup(
         config.wallpaper_path ? config.wallpaper_path : CFG_WALLPAPER_PATH

@@ -46,7 +46,7 @@ struct WindowManager {
         deco_color_font_inactive[4], deco_color_inactive[4],
         deco_color_button_active[4], deco_color_button_inactive[4], mfact;
 
-    bool layout_dirty, rounded_corners, resizing, smart_gaps, center_overspread,
+    bool layout_dirty, resizing, smart_gaps, center_overspread,
         center_when_single_stack, space_layout_locked[SPACE_COUNT];
 };
 

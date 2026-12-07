@@ -40,8 +40,6 @@
 #define DECO_TAB_TEXT_MAX  900
 #define DECO_TAB_MAX_W     (DECO_TAB_TEXT_MAX + DECO_TAB_CHROME)
 
-#define DECO_TITLE_FONT    CFG_DECO_FONT
-
 #define DECO_GLYPH_SIZE    14
 #define DECO_STROKE        4
 #define DECO_DISC_SIZE     10
@@ -801,7 +799,7 @@ void deco_update_blur(struct Window* window) {
 }
 
 static int32_t tab_corner_radius(int32_t tab_w) {
-    if (!wm.rounded_corners) return 0;
+    if (wm.rounded_corners_radius < 2) return 0;
 
     int32_t r = (int32_t)wm.rounded_corners_radius;
     if (r > tab_w / 2) r = tab_w / 2;
@@ -1033,7 +1031,7 @@ void deco_create(struct Window* window) {
         deco->active ? wm.deco_color_font_active : wm.deco_color_font_inactive;
 
     deco->title_text =
-        text_node_create(deco->tree, DECO_TITLE_FONT, initial_color, 1);
+        text_node_create(deco->tree, config.deco_font, initial_color, 1);
     if (deco->title_text != NULL) {
         text_node_set_max_width(deco->title_text, DECO_TAB_TEXT_MAX);
         text_node_set_text(deco->title_text, window->title);

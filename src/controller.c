@@ -1,8 +1,8 @@
 #include "controller.h"
 
 #include "background.h"
-#include "config.h"
 #include "border.h"
+#include "config.h"
 #include "decoration.h"
 #include "help.h"
 #include "icon.h"
