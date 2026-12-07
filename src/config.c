@@ -331,6 +331,9 @@ static void set_defaults(void) {
     config.center_overspread = CFG_CENTER_OVERSPREAD;
     config.center_when_single_stack = CFG_CENTER_WHEN_SINGLE_STACK;
 
+    for (size_t i = 0; i < ARRAY_LEN(default_window_rules); i++)
+        append_window_rule(default_window_rules[i]);
+
     config.animations.enabled = CFG_ANIMATIONS_ENABLED;
     config.animations.window = CFG_ANIM_DURATION_WINDOW;
     config.animations.space = CFG_ANIM_DURATION_SPACE;
@@ -338,28 +341,17 @@ static void set_defaults(void) {
     config.animations.open = CFG_ANIM_DURATION_OPEN;
     config.animations.close = CFG_ANIM_DURATION_CLOSE;
 
+    config.blur.window = CFG_BLUR_WINDOW;
+    config.blur.wallpaper = CFG_BLUR_WALLPAPER;
+
     for (size_t i = 0; i < ARRAY_LEN(string_keys); i++)
         set_string(string_keys[i].field, string_keys[i].def);
-
-    for (size_t i = 0; i < ARRAY_LEN(default_window_rules); i++)
-        append_window_rule(default_window_rules[i]);
 
     config.focus_follow = CFG_FOCUS_FOLLOW;
     config.focus_on_activate = CFG_FOCUS_ON_ACTIVATE;
 
     config.kb_rate_hz = CFG_KB_RATE_HZ;
     config.kb_delay_ms = CFG_KB_DELAY_MS;
-
-    config.deco_font = CFG_DECO_FONT;
-    config.deco_color_active = CFG_DECO_COLOR_ACTIVE;
-    config.deco_color_inactive = CFG_DECO_COLOR_INACTIVE;
-    config.deco_color_font_active = CFG_DECO_COLOR_FONT_ACTIVE;
-    config.deco_color_font_inactive = CFG_DECO_COLOR_FONT_INACTIVE;
-    config.deco_color_button_active = CFG_DECO_COLOR_BUTTON_ACTIVE;
-    config.deco_color_button_inactive = CFG_DECO_COLOR_BUTTON_INACTIVE;
-
-    config.window_border_color_active = CFG_BORDER_WINDOW_COLOR_ACTIVE;
-    config.window_border_color_inactive = CFG_BORDER_WINDOW_COLOR_INACTIVE;
 
     config.input_touchscreen = CFG_INPUT_TOUCHSCREEN;
     config.input_gestures = CFG_INPUT_GESTURES;
