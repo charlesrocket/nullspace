@@ -131,6 +131,7 @@ void wm_mark_space_urgent_on(struct Output* out, int space) {
 
     out->space_urgent[space] = true;
     ext_workspace_update_states();
+    controller_notify_spaces();
 }
 
 void wm_mark_space_urgent(int space) {
