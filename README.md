@@ -1,5 +1,7 @@
 # `nullspace`
 
+<img src="asset/logo-round.png" alt="Logo" width="160"/>
+
 This is a fluid Wayland compositor for Unix. It features bespoke visuals, robust window management with tiling/floating mode, an intuitive control system, DE integrations ([TopBar](https://codeberg.org/charlesrocket/topbar)), custom rules, and much more.
 
 ## Dependencies
