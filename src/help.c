@@ -245,9 +245,8 @@ void help_show(void) {
     uint16_t r = 0;
     if (config.corner_radius > 0) {
         const int lim = (bw < bh ? bw : bh) / 2;
-        r = (uint16_t)((int)config.corner_radius > lim
-                           ? lim
-                           : config.corner_radius);
+        r = (uint16_t)((int)config.corner_radius > lim ? lim
+                                                       : config.corner_radius);
     }
 
     if (r > 0) {
