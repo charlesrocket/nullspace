@@ -122,7 +122,7 @@ install_data(
 
 install_data(
   'asset/wallpaper/cold.png',
-  'asset/wallpaper/hot.png',
+  'asset/wallpaper/warm.png',
   install_dir: wallpaper_dir,
 )
 
