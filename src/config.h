@@ -189,7 +189,7 @@
 #define CFG_POPUP_SHADOW_RADIUS            CFG_WINDOW_SHADOW_RADIUS
 #define CFG_POPUP_SHADOW_OPACITY           CFG_WINDOW_SHADOW_OPACITY
 
-#define CFG_WALLPAPER_PATH                 ".local/share/nullspace/wallpaper.ppm"
+#define CFG_WALLPAPER_PATH                 "/usr/local/share/nullspace/wallpapers/hot.png"
 
 #define CFG_WALLPAPER_PATTERN_BG_R         0x12
 #define CFG_WALLPAPER_PATTERN_BG_G         0x12

@@ -11,7 +11,11 @@ project(
 )
 
 prefix = get_option('prefix')
+data_dir = prefix / get_option('datadir')
+pkg_dir = data_dir / meson.project_name()
+wallpaper_dir = pkg_dir / 'wallpapers'
 cc = meson.get_compiler('c')
+
 add_project_arguments(cc.get_supported_arguments([
   '-DVERSION="@0@"'.format(meson.project_version()),
   '-U_FORTIFY_SOURCE',
@@ -106,13 +110,23 @@ executable(
   install: true,
 )
 
-desktop_install_dir = join_paths(prefix, 'share/wayland-sessions')
-portal_install_dir = join_paths(prefix, 'share/xdg-desktop-portal')
+install_data(
+  'asset/nullspace.desktop',
+  install_dir: data_dir / 'wayland-sessions'
+)
 
-install_data('asset/nullspace.desktop', install_dir : desktop_install_dir)
-install_data('asset/nullspace-portals.conf', install_dir : portal_install_dir)
+install_data(
+  'asset/nullspace-portals.conf',
+  install_dir: data_dir / 'xdg-desktop-portal'
+)
 
-install_data('contrib/start', install_dir: join_paths(prefix, 'bin'),
+install_data(
+  'asset/wallpaper/cold.png',
+  'asset/wallpaper/hot.png',
+  install_dir: wallpaper_dir,
+)
+
+install_data('contrib/start', install_dir: prefix / 'bin',
   rename: 'nullspace-start',
   install_mode: ['rwxr-xr-x', 'root', 'wheel']
 )
