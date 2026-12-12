@@ -26,6 +26,10 @@ struct WallpaperOutput {
     struct wlr_scene_buffer* scene_buffer;
     struct wl_list link;
 
+    struct wlr_scene_buffer* fade_buffer;
+    struct wl_event_source* fade_timer;
+    int32_t fade_step, fade_steps;
+
     int32_t width, height;
 
     uint8_t* cached_sharp;

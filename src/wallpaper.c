@@ -28,13 +28,16 @@
 #include <wlr/interfaces/wlr_buffer.h>
 #include <wlr/types/wlr_buffer.h>
 
-#define LOG_TOPIC       "wallpaper"
+#define LOG_TOPIC        "wallpaper"
 
-#define MAX_DIMENSION   32768u
-#define MAX_PIXELS      ((uint64_t)64 * 1024 * 1024) // 256MB (32bit)
-#define MAX_FILE_BYTES  ((uint64_t)256 * 1024 * 1024)
-#define PNG_CHUNK_LIMIT ((size_t)4 * 1024 * 1024)
-#define PNG_CACHE_LIMIT ((size_t)8 * 1024 * 1024)
+#define MAX_DIMENSION    32768u
+#define MAX_PIXELS       ((uint64_t)64 * 1024 * 1024) // 256MB (32bit)
+#define MAX_FILE_BYTES   ((uint64_t)256 * 1024 * 1024)
+#define PNG_CHUNK_LIMIT  ((size_t)4 * 1024 * 1024)
+#define PNG_CACHE_LIMIT  ((size_t)8 * 1024 * 1024)
+
+#define FADE_INTERVAL_MS 16
+#define FADE_STEPS       16 // ~256ms
 
 static struct Wallpaper {
     uint8_t* image_pixels;
@@ -767,7 +770,38 @@ bool wallpaper_blur_wanted(void) {
     return false;
 }
 
+static void wpo_cancel_fade(struct WallpaperOutput* wpo) {
+    if (wpo->fade_buffer != NULL) {
+        wlr_scene_node_destroy(&wpo->fade_buffer->node);
+        wpo->fade_buffer = NULL;
+    }
+
+    if (wpo->fade_timer != NULL) {
+        wl_event_source_timer_update(wpo->fade_timer, 0);
+    }
+}
+
+static int on_fade_tick(void* data) {
+    struct WallpaperOutput* wpo = data;
+
+    if (wpo->fade_buffer == NULL) return 0;
+
+    wpo->fade_step++;
+    if (wpo->fade_step >= wpo->fade_steps) {
+        wlr_scene_node_destroy(&wpo->fade_buffer->node);
+        wpo->fade_buffer = NULL;
+        return 0;
+    }
+
+    float t = (float)wpo->fade_step / (float)wpo->fade_steps;
+    wlr_scene_buffer_set_opacity(wpo->fade_buffer, 1.0f - t);
+    wl_event_source_timer_update(wpo->fade_timer, FADE_INTERVAL_MS);
+
+    return 0;
+}
+
 static void wpo_free_cache(struct WallpaperOutput* wpo) {
+    wpo_cancel_fade(wpo);
     free(wpo->cached_sharp);
     wpo->cached_sharp = NULL;
     free(wpo->cached_blurred);
@@ -795,21 +829,13 @@ static void wpo_record_state(struct WallpaperOutput* wpo) {
     wpo->drawn_blur_passes = wm.wallpaper.blur_passes;
 }
 
-static void wpo_redraw(struct WallpaperOutput* wpo) {
-    if (wpo->cached_sharp == NULL || wpo->cached_blurred == NULL) return;
-    if (wpo->width <= 0 || wpo->height <= 0) return;
-
+static bool
+wpo_upload_scene_buffer(struct WallpaperOutput* wpo, const uint8_t* data) {
     struct wallpaper_buffer* buf =
         wallpaper_buffer_create(wpo->width, wpo->height);
-    if (buf == NULL) return;
+    if (buf == NULL) return false;
 
-    size_t image_size = (size_t)wpo->width * (size_t)wpo->height * 4;
-    if (wallpaper_blur_wanted()) {
-        memcpy(buf->data, wpo->cached_blurred, image_size);
-    } else {
-        memcpy(buf->data, wpo->cached_sharp, image_size);
-    }
-
+    memcpy(buf->data, data, (size_t)wpo->width * (size_t)wpo->height * 4);
     wlr_scene_buffer_set_buffer(wpo->scene_buffer, &buf->base);
     wlr_buffer_drop(&buf->base);
 
@@ -821,7 +847,79 @@ static void wpo_redraw(struct WallpaperOutput* wpo) {
     wlr_scene_buffer_set_opaque_region(wpo->scene_buffer, &opaque);
     pixman_region32_fini(&opaque);
 
+    return true;
+}
+
+static void wpo_redraw(struct WallpaperOutput* wpo) {
+    if (wpo->cached_sharp == NULL || wpo->cached_blurred == NULL) return;
+    if (wpo->width <= 0 || wpo->height <= 0) return;
+
+    wpo_cancel_fade(wpo);
+
+    const uint8_t* data =
+        wallpaper_blur_wanted() ? wpo->cached_blurred : wpo->cached_sharp;
+
+    if (!wpo_upload_scene_buffer(wpo, data)) return;
+
     wpo_record_state(wpo);
+}
+
+static void
+wpo_redraw_with_fade(struct WallpaperOutput* wpo, const uint8_t* old_data) {
+    if (wpo->cached_sharp == NULL || wpo->cached_blurred == NULL) return;
+    if (wpo->width <= 0 || wpo->height <= 0) return;
+
+    wpo_cancel_fade(wpo);
+
+    size_t image_size = (size_t)wpo->width * (size_t)wpo->height * 4;
+
+    struct wallpaper_buffer* fbuf =
+        wallpaper_buffer_create(wpo->width, wpo->height);
+    if (fbuf == NULL) {
+        wpo_redraw(wpo);
+        return;
+    }
+
+    memcpy(fbuf->data, old_data, image_size);
+
+    wpo->fade_buffer =
+        wlr_scene_buffer_create(server.background_tree, &fbuf->base);
+    wlr_buffer_drop(&fbuf->base);
+
+    if (wpo->fade_buffer == NULL) {
+        wpo_redraw(wpo);
+        return;
+    }
+
+    wlr_scene_node_set_position(
+        &wpo->fade_buffer->node, wpo->output->pos_x, wpo->output->pos_y
+    );
+
+    wlr_scene_buffer_set_opacity(wpo->fade_buffer, 1.0f);
+
+    const uint8_t* new_data =
+        wallpaper_blur_wanted() ? wpo->cached_blurred : wpo->cached_sharp;
+
+    if (!wpo_upload_scene_buffer(wpo, new_data)) {
+        wpo_cancel_fade(wpo);
+        return;
+    }
+
+    wpo_record_state(wpo);
+
+    if (wpo->fade_timer == NULL && server.event_loop != NULL) {
+        wpo->fade_timer =
+            wl_event_loop_add_timer(server.event_loop, on_fade_tick, wpo);
+    }
+
+    if (wpo->fade_timer == NULL) {
+        wpo_cancel_fade(wpo);
+        return;
+    }
+
+    wpo->fade_step = 0;
+    wpo->fade_steps = FADE_STEPS;
+    wl_event_source_timer_update(wpo->fade_timer, FADE_INTERVAL_MS);
 }
 
 static void apply_job(struct WpJob* job) {
@@ -833,16 +931,29 @@ static void apply_job(struct WpJob* job) {
         return;
     }
 
-    free(wpo->cached_sharp);
+    bool do_fade = (wpo->cached_sharp != NULL && wpo->cached_blurred != NULL);
+
+    uint8_t* old_sharp = wpo->cached_sharp;
+    uint8_t* old_blurred = wpo->cached_blurred;
+    bool old_was_blur = wpo->drawn_blur_active;
+
     wpo->cached_sharp = job->sharp;
     job->sharp = NULL;
 
-    free(wpo->cached_blurred);
     wpo->cached_blurred = job->blurred;
     job->blurred = NULL;
 
     wpo->drawn_valid = false;
-    wpo_redraw(wpo);
+
+    if (do_fade) {
+        const uint8_t* old_data = old_was_blur ? old_blurred : old_sharp;
+        wpo_redraw_with_fade(wpo, old_data);
+    } else {
+        wpo_redraw(wpo);
+    }
+
+    free(old_sharp);
+    free(old_blurred);
     wpjob_free(job);
 }
 
@@ -1113,6 +1224,12 @@ void wallpaper_output_destroy(struct WallpaperOutput* wpo) {
         pthread_mutex_unlock(&g_worker.mutex);
     }
 
+    wpo_cancel_fade(wpo);
+    if (wpo->fade_timer != NULL) {
+        wl_event_source_remove(wpo->fade_timer);
+        wpo->fade_timer = NULL;
+    }
+
     free(wpo->cached_sharp);
     free(wpo->cached_blurred);
 
@@ -1170,6 +1287,12 @@ static void wpo_update(struct WallpaperOutput* wpo) {
     wlr_scene_node_set_position(
         &wpo->scene_buffer->node, output->pos_x, output->pos_y
     );
+
+    if (wpo->fade_buffer != NULL) {
+        wlr_scene_node_set_position(
+            &wpo->fade_buffer->node, output->pos_x, output->pos_y
+        );
+    }
 
     if (wpo_needs_rebuild(wpo)) {
         wpo_enqueue_rebuild(wpo);
