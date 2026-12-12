@@ -704,6 +704,7 @@ struct wallpaper_buffer {
 
 static void wallpaper_buffer_destroy(struct wlr_buffer* wlr_buffer) {
     struct wallpaper_buffer* buf = wl_container_of(wlr_buffer, buf, base);
+    wlr_buffer_finish(wlr_buffer);
     free(buf->data);
     free(buf);
 }
