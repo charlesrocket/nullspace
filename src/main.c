@@ -108,12 +108,12 @@ static void create_default_output(struct wlr_backend* backend, void* data) {
 }
 
 int main(int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
-
     log_init();
     log_info("Nullspace version %s", VERSION);
     config_init();
+
+    if (argc == 2 && strcmp(argv[1], "--dump-config-keys") == 0)
+        return config_dump_keys(STDOUT_FILENO) ? EXIT_SUCCESS : EXIT_FAILURE;
 
     signal(SIGPIPE, SIG_IGN);
 

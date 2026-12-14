@@ -265,6 +265,7 @@ extern struct Config config;
 
 void config_init(void);
 void config_finish(void);
+bool config_dump_keys(int fd);
 bool config_default_was_written(void);
 bool config_persist_permission(
     const char* id, const char* type, const char* mode

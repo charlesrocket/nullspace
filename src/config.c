@@ -352,7 +352,7 @@ static bool w_kv_str(int fd, const char* k, const char* v) {
         && w_str(fd, "\n");
 }
 
-static bool w_kv_long(int fd, const char* k, long v) {
+static bool w_long(int fd, long v) {
     char num[32];
     size_t n = fmt_long(num, sizeof(num), v);
     if (n == 0) {
@@ -360,11 +360,10 @@ static bool w_kv_long(int fd, const char* k, long v) {
         return false;
     }
 
-    return w_str(fd, k) && w_str(fd, "=") && write_all(fd, num, n)
-        && w_str(fd, "\n");
+    return write_all(fd, num, n);
 }
 
-static bool w_kv_float(int fd, const char* k, double v, int decimals) {
+static bool w_float(int fd, double v, int decimals) {
     char num[64];
     size_t n = fmt_double(num, sizeof(num), v, decimals);
     if (n == 0) {
@@ -372,12 +371,82 @@ static bool w_kv_float(int fd, const char* k, double v, int decimals) {
         return false;
     }
 
-    return w_str(fd, k) && w_str(fd, "=") && write_all(fd, num, n)
+    return write_all(fd, num, n);
+}
+
+static bool w_kv_long(int fd, const char* k, long v) {
+    return w_str(fd, k) && w_str(fd, "=") && w_long(fd, v) && w_str(fd, "\n");
+}
+
+static bool w_kv_float(int fd, const char* k, double v, int decimals) {
+    return w_str(fd, k) && w_str(fd, "=") && w_float(fd, v, decimals)
         && w_str(fd, "\n");
 }
 
 static bool w_kv_bool(int fd, const char* k, bool v) {
     return w_kv_str(fd, k, v ? "true" : "false");
+}
+
+static bool w_json_str(int fd, const char* s) {
+    static const char hex[] = "0123456789abcdef";
+
+    bool ok = w_str(fd, "\"");
+    for (; ok && s && *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c < 0x20) {
+            const char esc[] = {'\\', 'u',         '0',
+                                '0',  hex[c >> 4], hex[c & 0x0f]};
+
+            ok = write_all(fd, esc, sizeof(esc));
+        } else {
+            if (c == '"' || c == '\\') ok = w_str(fd, "\\");
+            ok = ok && write_all(fd, s, 1);
+        }
+    }
+
+    return ok && w_str(fd, "\"");
+}
+
+static bool
+w_json_head(int fd, const char** sep, const char* name, const char* type) {
+    bool ok = w_str(fd, *sep) && w_str(fd, "\n{\"name\":")
+           && w_json_str(fd, name) && w_str(fd, ",\"type\":")
+           && w_json_str(fd, type) && w_str(fd, ",\"default\":");
+
+    *sep = ",";
+    return ok;
+}
+
+bool config_dump_keys(int fd) {
+    const char* sep = "";
+    bool ok = w_str(fd, "[");
+
+    for (size_t i = 0; ok && i < ARRAY_LEN(string_keys); i++) {
+        const struct StringKey* k = &string_keys[i];
+        ok = w_json_head(fd, &sep, k->key, "string") && w_json_str(fd, k->def)
+          && w_str(fd, "}");
+    }
+
+    for (size_t i = 0; ok && i < ARRAY_LEN(int_keys); i++) {
+        const struct IntKey* k = &int_keys[i];
+        ok = w_json_head(fd, &sep, k->key, "int") && w_long(fd, k->def)
+          && w_str(fd, ",\"min\":") && w_long(fd, k->min)
+          && w_str(fd, ",\"max\":") && w_long(fd, k->max) && w_str(fd, "}");
+    }
+
+    for (size_t i = 0; ok && i < ARRAY_LEN(bool_keys); i++) {
+        const struct BoolKey* k = &bool_keys[i];
+        ok = w_json_head(fd, &sep, k->key, "bool")
+          && w_str(fd, k->def ? "true}" : "false}");
+    }
+
+    for (size_t i = 0; ok && i < ARRAY_LEN(float_keys); i++) {
+        const struct FloatKey* k = &float_keys[i];
+        ok = w_json_head(fd, &sep, k->key, "float")
+          && w_float(fd, (double)k->def, 3) && w_str(fd, "}");
+    }
+
+    return ok && w_str(fd, "\n]\n");
 }
 
 static void clear_window_rules(void) {
