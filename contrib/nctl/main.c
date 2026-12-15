@@ -30,7 +30,7 @@ struct Nctl {
     uint32_t next_serial, // next serial to use for our own requests
         our_serial;       // serial of the request currently in flight
 
-    bool print_key, got_done, got_error;
+    bool print_key, got_done, got_error, quiet;
 };
 
 struct Cmd {
@@ -417,7 +417,7 @@ ctl_done(void* data, struct nullspace_controller_v1* c, uint32_t serial) {
     struct Nctl* n = data;
 
     if (n->our_serial != 0 && serial == n->our_serial) {
-        reply_finish(n, true);
+        reply_finish(n, !n->quiet);
         n->got_done = true;
     } else if (serial == 0) {
         reply_finish(n, false); // unsolicited broadcast (discard)
@@ -856,6 +856,23 @@ static bool cmd_get(struct Nctl* n, char* const* a) {
 }
 
 static bool cmd_set(struct Nctl* n, char* const* a) {
+    if (strcmp(a[0], "layout") == 0) {
+        n->quiet = true;
+        n->our_serial = n->next_serial++;
+        nullspace_controller_v1_set_layout(n->controller, n->our_serial, a[1]);
+        return true;
+    }
+
+    if (strcmp(a[0], "current_space") == 0) {
+        uint32_t x;
+        if (!parse_uint("space", a[1], &x)) return false;
+
+        n->quiet = true;
+        n->our_serial = n->next_serial++;
+        nullspace_controller_v1_switch_space(n->controller, n->our_serial, x);
+        return true;
+    }
+
     n->print_key = true;
     n->our_serial = n->next_serial++;
     nullspace_controller_v1_set_config(
