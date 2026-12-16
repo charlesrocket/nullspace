@@ -111,12 +111,21 @@ static void create_default_output(struct wlr_backend* backend, void* data) {
 }
 
 static int usage(void) {
-    fprintf(
-        stderr,
-        "Usage: %s [-c PATH | --config PATH] [-d | --dump-keys] [-v | "
-        "--version]\n",
-        getprogname()
+    char buf[256];
+
+    int n = snprintf(
+        buf, sizeof(buf),
+        "Usage: nullspace [OPTION]\n"
+        "Options:\n"
+        "  -c, --config <PATH>\n"
+        "  -d, --dump-keys\n"
+        "  -v, --version\n"
     );
+
+    if (n > 0) {
+        size_t len = (size_t)n < sizeof(buf) ? (size_t)n : sizeof(buf) - 1;
+        (void)!write(STDERR_FILENO, buf, len);
+    }
 
     return EXIT_FAILURE;
 }
