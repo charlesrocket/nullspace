@@ -112,7 +112,9 @@ static void create_default_output(struct wlr_backend* backend, void* data) {
 
 static int usage(void) {
     fprintf(
-        stderr, "Usage: %s [-c PATH | --config PATH] [-d | --dump-keys]\n",
+        stderr,
+        "Usage: %s [-c PATH | --config PATH] [-d | --dump-keys] [-v | "
+        "--version]\n",
         getprogname()
     );
 
@@ -123,6 +125,7 @@ int main(int argc, char* argv[]) {
     static const struct option long_opts[] = {
         {   "config", required_argument, NULL, 'c'},
         {"dump-keys",       no_argument, NULL, 'd'},
+        {  "version",       no_argument, NULL, 'v'},
         {       NULL,                 0, NULL,   0},
     };
 
@@ -132,10 +135,12 @@ int main(int argc, char* argv[]) {
     bool dump_keys = false;
     int opt;
 
-    while ((opt = getopt_long(argc, argv, "c:d", long_opts, NULL)) != -1) {
+    opterr = 0;
+    while ((opt = getopt_long(argc, argv, "c:dv", long_opts, NULL)) != -1) {
         switch (opt) {
             case 'c': config_arg = optarg; break;
             case 'd': dump_keys = true; break;
+            case 'v': puts("nullspace version " VERSION); return EXIT_SUCCESS;
             default: return usage();
         }
     }
