@@ -46,6 +46,10 @@ The config file is stored in `~/.config/nullspace/config`.
 nctl list
 ```
 
+### Docs
+
+The documentation portal is deployed on the Codeberg [page](https://hellbyte.codeberg.page/nullwiki/).
+
 ### Protocol
 
 See `nullspace-controller-v1.xml`.
