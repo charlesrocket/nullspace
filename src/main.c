@@ -11,9 +11,12 @@
 #include "xwayland.h"
 #endif
 
+#include <err.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <getopt.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -107,13 +110,51 @@ static void create_default_output(struct wlr_backend* backend, void* data) {
 #endif
 }
 
-int main(int argc, char* argv[]) {
-    log_init();
-    log_info("Nullspace version %s", VERSION);
-    config_init();
+static int usage(void) {
+    fprintf(
+        stderr, "Usage: %s [-c PATH | --config PATH] [-d | --dump-keys]\n",
+        getprogname()
+    );
 
-    if (argc == 2 && strcmp(argv[1], "--dump-config-keys") == 0)
+    return EXIT_FAILURE;
+}
+
+int main(int argc, char* argv[]) {
+    static const struct option long_opts[] = {
+        {   "config", required_argument, NULL, 'c'},
+        {"dump-keys",       no_argument, NULL, 'd'},
+        {       NULL,                 0, NULL,   0},
+    };
+
+    log_init();
+
+    const char* config_arg = NULL;
+    bool dump_keys = false;
+    int opt;
+
+    while ((opt = getopt_long(argc, argv, "c:d", long_opts, NULL)) != -1) {
+        switch (opt) {
+            case 'c': config_arg = optarg; break;
+            case 'd': dump_keys = true; break;
+            default: return usage();
+        }
+    }
+
+    if (optind < argc) {
+        log_warn("Unexpected argument '%s'", argv[optind]);
+        return usage();
+    }
+
+    if (config_arg && (*config_arg == '\0' || *config_arg == '=')) {
+        log_warn("Bad config path '%s' (use -c PATH)", config_arg);
+        return usage();
+    }
+
+    if (dump_keys)
         return config_dump_keys(STDOUT_FILENO) ? EXIT_SUCCESS : EXIT_FAILURE;
+
+    log_info("Nullspace version %s", VERSION);
+    config_init(config_arg);
 
     signal(SIGPIPE, SIG_IGN);
 

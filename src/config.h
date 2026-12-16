@@ -263,7 +263,7 @@ struct Config { // TODO fragment primitives
 
 extern struct Config config;
 
-void config_init(void);
+void config_init(const char* path); // NULL for default location
 void config_finish(void);
 bool config_dump_keys(int fd);
 bool config_default_was_written(void);

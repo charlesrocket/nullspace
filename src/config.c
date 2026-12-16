@@ -35,6 +35,7 @@
 struct Config config;
 static bool initialized, wrote_default;
 static size_t permission_rule_count, permission_spec_count;
+static char config_file[PATH_MAX];
 
 static const char* const default_window_rules[] = {CFG_WINDOW_RULES};
 
@@ -837,19 +838,26 @@ parse_key(const char* key, const char* value, bool* seen_window_rule) {
     }
 }
 
-static bool config_path(char* buf, size_t size) {
-    const char* xdg = getenv("XDG_CONFIG_HOME");
-    if (xdg && xdg[0] == '/') {
-        if (strlcpy(buf, xdg, size) >= size) return false;
-        if (strlcat(buf, "/nullspace/config", size) >= size) return false;
+static bool set_config_path(const char* custom) {
+    const char* base = custom;
+    const char* suffix = "";
 
-        return true;
+    if (!base) {
+        base = getenv("XDG_CONFIG_HOME");
+        suffix = "/nullspace/config";
+
+        if (!base || base[0] != '/') {
+            base = getenv("HOME");
+            suffix = "/.config/nullspace/config";
+            if (!base || base[0] != '/') return false;
+        }
     }
 
-    const char* home = getenv("HOME");
-    if (!home || home[0] != '/') return false;
-    if (strlcpy(buf, home, size) >= size) return false;
-    if (strlcat(buf, "/.config/nullspace/config", size) >= size) return false;
+    int n = snprintf(config_file, sizeof(config_file), "%s%s", base, suffix);
+    if (n < 0 || (size_t)n >= sizeof(config_file)) {
+        config_file[0] = '\0'; // discard truncated paths
+        return false;
+    }
 
     return true;
 }
@@ -873,12 +881,7 @@ static bool ensure_parent_dir(const char* path) {
     }
 
     char* slash = strrchr(tmp, '/');
-    if (!slash) {
-        errno = EINVAL;
-        return false;
-    }
-
-    if (slash == tmp) return true;
+    if (!slash || slash == tmp) return true;
     *slash = '\0';
 
     for (char* p = tmp + 1; *p; p++) {
@@ -1169,7 +1172,7 @@ static void load_user_config(const char* path) {
     log_info("Using built-in defaults");
 }
 
-void config_init(void) {
+void config_init(const char* path) {
     if (initialized) return;
 
     config = (struct Config){0};
@@ -1177,9 +1180,8 @@ void config_init(void) {
     apply_default_permission_rules();
     initialized = true;
 
-    char path[PATH_MAX];
-    if (config_path(path, sizeof(path)))
-        load_user_config(path);
+    if (set_config_path(path))
+        load_user_config(config_file);
     else
         log_warn("Cannot determine config path (using built-in defaults)");
 
@@ -1209,6 +1211,7 @@ void config_finish(void) {
     free(config.binds);
 
     config = (struct Config){0};
+    config_file[0] = '\0';
     permission_rule_count = permission_spec_count = 0;
     wrote_default = false;
     initialized = false;
@@ -1246,15 +1249,14 @@ bool config_persist_permission(
         return false;
     }
 
-    char path[PATH_MAX];
-    if (!config_path(path, sizeof(path))) {
+    if (config_file[0] == '\0') {
         log_warn("Cannot resolve config path for persistence");
         return false;
     }
 
-    int fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+    int fd = open(config_file, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
     if (fd < 0) {
-        log_warn("open('%s'): %s", path, strerror(errno));
+        log_warn("open('%s'): %s", config_file, strerror(errno));
         return false;
     }
 
@@ -1262,7 +1264,7 @@ bool config_persist_permission(
            && w_str(fd, ",") && w_str(fd, type) && w_str(fd, ",")
            && w_str(fd, mode) && w_str(fd, "\n");
 
-    if (!ok) log_warn("write('%s'): %s", path, strerror(errno));
+    if (!ok) log_warn("write('%s'): %s", config_file, strerror(errno));
     close(fd);
 
     if (ok) log_info("Persisted permission: %s,%s,%s", id, type, mode);
