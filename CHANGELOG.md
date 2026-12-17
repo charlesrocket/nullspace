@@ -2,6 +2,79 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-12-17
+
+### Bug Fixes
+
+- Clear bell listener
+- Refresh state after cfg change
+- Relax init env vars
+- Handle screen cast
+- Detach dialogs
+- Unfreeze bell in overview
+- Add build state warning
+- Fix activation focus
+- Handle stacking requests
+- Improve geometry handling
+- Handle `SIGHUP`
+- Unset display
+- Unclobber `on_sigchld`
+- Drop redundant `wm_mark_layout_dirty()`
+- Check output config head
+- Fix minimize/close checks
+- Update default values
+- Sync border outset
+- Reformat output
+- Refresh default infra
+- Update urgent state
+- Replace default background
+- Rename wallpaper
+- Fade-in new buffer
+- Finish buffer
+- Update non-config read/write commands
+- Reformat usage output
+
+### Documentation
+
+- Clean up environment variables
+- Describe contrib tools
+- Add `Protocol`
+- Add `Configuration`
+- Fix description
+- Add logo
+- Link nullwiki app
+
+### Features
+
+- Add presentation time support
+- Add single-pixel buffer support
+- Add tearing control
+- Implement xdg dialog
+- Add logging flag
+- Add borders
+- Add border color keys
+- Add visual options
+- Add `--dump-config-keys` flag
+- Add custom config option
+- Add version flag
+- Add border rules
+
+### Miscellaneous tasks
+
+- Update comment
+- Edit logos
+
+### Refactor
+
+- Move params
+- Move `text`
+- Drop macro radius definitions
+
+### Styling
+
+- Fix formatting
+- Fix `help_show()` formatting
+
 ## [0.3.1] - 2026-11-25
 
 ### Bug Fixes
