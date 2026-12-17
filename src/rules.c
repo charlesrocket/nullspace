@@ -19,12 +19,13 @@ struct WindowRule {
     regex_t app_id, title;
     int32_t space;
 
-    bool has_app_id, has_title, has_space, has_blur, blur;
+    bool has_app_id, has_title, has_space, has_border, has_blur, blur, border;
 };
 
 struct SpaceRule {
-    int space;
     enum Layout layout;
+    int space;
+    bool has_layout, has_border, border;
 };
 
 static struct WindowRule* window_rules;
@@ -115,6 +116,22 @@ static bool parse_field(char* field, const char* spec, struct WindowRule* r) {
         return true;
     }
 
+    if (strcmp(key, "border") == 0 && !r->has_border) {
+        bool b;
+        if (!parse_bool_value(val, &b)) {
+            log_err(
+                "window rule \"%s\": border must be on/off (got \"%s\")", spec,
+                val
+            );
+
+            return false;
+        }
+
+        r->border = b;
+        r->has_border = true;
+        return true;
+    }
+
     if (strcmp(key, "blur") == 0 && !r->has_blur) {
         bool b;
         if (!parse_bool_value(val, &b)) {
@@ -122,6 +139,7 @@ static bool parse_field(char* field, const char* spec, struct WindowRule* r) {
                 "window rule \"%s\": blur must be on/off (got \"%s\")", spec,
                 val
             );
+
             return false;
         }
 
@@ -143,7 +161,7 @@ static bool parse_space_rule(const char* spec, struct SpaceRule* out) {
 
     int space = -1;
     enum Layout layout = LAYOUT_VERTICAL_TILE;
-    bool has_layout = false;
+    bool has_layout = false, has_border = false, border = false;
     bool ok = true;
 
     for (char* cur = copy; ok && cur != NULL;) {
@@ -173,9 +191,11 @@ static bool parse_space_rule(const char* spec, struct SpaceRule* out) {
                 log_err(
                     "space rule \"%s\": id must be 0..%d", spec, SPACE_COUNT - 1
                 );
+
                 ok = false;
                 break;
             }
+
             space = (int)l;
         } else if (strcmp(key, "layout") == 0) {
             if (!ns_parse_layout_name(val, &layout)) {
@@ -183,7 +203,20 @@ static bool parse_space_rule(const char* spec, struct SpaceRule* out) {
                 ok = false;
                 break;
             }
+
             has_layout = true;
+        } else if (strcmp(key, "border") == 0) {
+            if (!parse_bool_value(val, &border)) {
+                log_err(
+                    "space rule \"%s\": border must be on/off (got \"%s\")",
+                    spec, val
+                );
+
+                ok = false;
+                break;
+            }
+
+            has_border = true;
         } else {
             log_err("space rule \"%s\": unknown key \"%s\"", spec, key);
             ok = false;
@@ -193,20 +226,23 @@ static bool parse_space_rule(const char* spec, struct SpaceRule* out) {
     }
 
     free(copy);
-
     if (!ok) return false;
 
     if (space < 0) {
         log_err("space rule \"%s\": missing id", spec);
         return false;
     }
-    if (!has_layout) {
-        log_err("space rule \"%s\": missing layout", spec);
+
+    if (!has_layout && !has_border) {
+        log_err("space rule \"%s\": needs layout and/or border", spec);
         return false;
     }
 
     out->space = space;
     out->layout = layout;
+    out->has_layout = has_layout;
+    out->has_border = has_border;
+    out->border = border;
     return true;
 }
 
@@ -233,8 +269,9 @@ static void space_rules_init(void) {
 bool rules_space_layout(int space, enum Layout* out) {
     // Later rules override earlier ones.
     for (size_t i = space_rule_count; i > 0; i--) {
-        if (space_rules[i - 1].space == space) {
-            *out = space_rules[i - 1].layout;
+        const struct SpaceRule* r = &space_rules[i - 1];
+        if (r->space == space && r->has_layout) {
+            *out = r->layout;
             return true;
         }
     }
@@ -242,6 +279,17 @@ bool rules_space_layout(int space, enum Layout* out) {
     return false;
 }
 
+bool rules_space_border(int space, bool* out) {
+    for (size_t i = space_rule_count; i > 0; i--) {
+        const struct SpaceRule* r = &space_rules[i - 1];
+        if (r->space == space && r->has_border) {
+            *out = r->border;
+            return true;
+        }
+    }
+
+    return false;
+}
 static bool parse_rule(const char* spec, struct WindowRule* r) {
     memset(r, 0, sizeof(*r));
 
@@ -267,9 +315,10 @@ static bool parse_rule(const char* spec, struct WindowRule* r) {
         ok = false;
     }
 
-    if (ok && !r->has_space && !r->has_blur) {
+    if (ok && !r->has_space && !r->has_blur && !r->has_border) {
         log_err(
-            "window rule \"%s\": no action (space:<n> and/or blur:<on|off>)",
+            "window rule \"%s\": no action (space:<n>, blur:<on|off>, "
+            "border:<on|off>)",
             spec
         );
 
@@ -341,6 +390,11 @@ bool rules_window_match(
         if (r->has_space) {
             out->has_space = true;
             out->space = r->space;
+        }
+
+        if (r->has_border) {
+            out->has_border = true;
+            out->border = r->border;
         }
 
         if (r->has_blur) {

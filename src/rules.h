@@ -5,10 +5,9 @@
 #include <stdint.h>
 
 struct WindowRuleActions {
-    bool has_space;
     int32_t space; // must sync with `wm_switch_space()`
 
-    bool has_blur, blur;
+    bool has_space, has_blur, has_border, blur, border;
 };
 
 void rules_init(void);
@@ -17,4 +16,5 @@ bool rules_window_match(
     const char* app_id, const char* title, struct WindowRuleActions* out
 );
 
+bool rules_space_border(int space, bool* out);
 bool rules_space_layout(int space, enum Layout* out);

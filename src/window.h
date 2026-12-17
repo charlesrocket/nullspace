@@ -104,7 +104,7 @@ struct Window {
     bool initial_configure_sent, maximized, rules_applied, pending_icon_cleared,
         decoration_state_set, prop_valid, pos_valid, has_target, closed, mapped,
         fullscreen, space_hidden, minimized, blur_enabled, ov_scale_hooked,
-        skip_next_anim, snap_valid;
+        skip_next_anim, snap_valid, border_disabled, border_rule_set;
 
 #ifdef XWAYLAND
     bool is_xwayland,
@@ -123,6 +123,7 @@ void window_icon_set_pending(struct Window* w, struct Icon* icon);
 void window_set_borders_enabled(bool enabled);
 void window_refresh_borders(void);
 void window_refresh_border_colors(void);
+void window_refresh_border(struct Window* window);
 void window_set_fullscreen(struct Window* window, bool fullscreen);
 void window_set_position(struct Window* window, int32_t x, int32_t y);
 void window_set_size(struct Window* window, int32_t w, int32_t h);

@@ -480,6 +480,7 @@ void wm_move_window_to_space(struct Window* window, int space) {
 
     window->space = space;
     wm_switch_space_on(window->output, space);
+    window_refresh_border(window);
     controller_notify_window_meta(window);
 }
 

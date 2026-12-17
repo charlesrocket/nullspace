@@ -226,7 +226,8 @@ static int corner_radius_for(const struct Window* window) {
 }
 
 int32_t window_border_width(const struct Window* w) {
-    return (w && w->fullscreen) ? 0 : border_width();
+    if (w == NULL || w->fullscreen || w->border_disabled) return 0;
+    return border_width();
 }
 
 static uint16_t radius_u16(int32_t r) { return r > 0 ? (uint16_t)r : 0; }
@@ -245,7 +246,8 @@ static void window_sync_offsets(struct Window* w) {
 static void window_update_border(struct Window* window) {
     window_sync_offsets(window);
 
-    if (window->fullscreen) {
+    if (window->fullscreen || window_border_width(window) <= 0
+        || window->border.rect == NULL) {
         border_hide(&window->border);
         return;
     }
@@ -1111,6 +1113,11 @@ static void window_apply_rules(struct Window* window) {
     }
 
     if (act.has_blur) window->blur_enabled = act.blur;
+
+    if (act.has_border) {
+        window->border_disabled = !act.border;
+        window->border_rule_set = true;
+    }
 }
 
 static void window_sync_foreign_parent(struct Window* window) {
@@ -1155,6 +1162,55 @@ static void window_sync_foreign_parent(struct Window* window) {
     );
 }
 
+static void window_eval_space_border(struct Window* w) {
+    if (w == NULL || w->closed || w->border_rule_set) return;
+
+    bool on;
+    w->border_disabled = rules_space_border(w->space, &on) ? !on : false;
+}
+
+static void window_border_toggle_one(struct Window* w) {
+    if (w->closed) return;
+
+    window_eval_space_border(w);
+
+    const int32_t bw = window_border_width(w);
+    wlr_scene_node_set_position(&w->scene_tree->node, bw, bw);
+    if (w->popup_tree != NULL && w->pos_valid)
+        wlr_scene_node_set_position(&w->popup_tree->node, w->x + bw, w->y + bw);
+
+    const bool want_border = !w->fullscreen && bw > 0;
+    const bool want_tab =
+        want_border && w->decoration != NULL && w->decoration->tree != NULL;
+
+    if (want_border && w->border.rect == NULL) {
+        border_create(&w->border, w->frame_tree);
+        if (w->border.rect != NULL) {
+            border_set_color(&w->border, w->border_fade.cur);
+            window_update_border(w);
+            if (w->decoration != NULL && w->decoration->shadow != NULL) {
+                wlr_scene_node_place_above(
+                    &w->border.rect->node, &w->decoration->shadow->node
+                );
+            }
+        }
+    } else if (!want_border && w->border.rect != NULL) {
+        border_destroy(&w->border);
+    }
+
+    if (want_tab && w->border_tab.rect == NULL) {
+        border_create(&w->border_tab, w->decoration->tree);
+        border_set_color(&w->border_tab, w->border_fade.cur);
+        deco_update_position(w);
+    } else if (!want_tab && w->border_tab.rect != NULL) {
+        border_destroy(&w->border_tab);
+    }
+
+    if (w->border.rect != NULL) window_update_border(w);
+
+    deco_update_position(w);
+}
+
 static void window_do_map(struct Window* window) {
     if (window->mapped) return;
     window->mapped = true;
@@ -1180,6 +1236,7 @@ static void window_do_map(struct Window* window) {
         window->space = window->output->current_space;
     }
 
+    window_eval_space_border(window);
     wlr_handle_create(window);
     window_sync_foreign_parent(window);
     foreign_handle_create(window);
@@ -1193,6 +1250,7 @@ static void window_do_map(struct Window* window) {
     window_set_tiled(window, layouts_is_tiled(wm.layout) && parent == NULL);
     window_reparent(window, !layouts_is_tiled(wm.layout));
     deco_update_for_layout(window);
+    window_border_toggle_one(window);
 
     if (window->space_hidden) {
         wl_list_remove(&window->focus_link);
@@ -1487,48 +1545,24 @@ static void window_handle_set_parent(struct wl_listener* l, void* data) {
     window->has_target = false;
     window_reparent(window, !layouts_is_tiled(wm.layout));
     window_set_tiled(window, layouts_is_tiled(wm.layout) && parent == NULL);
+
     deco_update_for_layout(window);
+    window_border_toggle_one(window);
     wm_mark_layout_dirty();
 }
 
-static void window_border_toggle_one(struct Window* w) {
-    if (w->closed) return;
+void window_refresh_border(struct Window* w) {
+    if (w == NULL || w->closed || !w->mapped || w->space_hidden) return;
 
-    const int32_t bw = window_border_width(w);
-    wlr_scene_node_set_position(&w->scene_tree->node, bw, bw);
-    if (w->popup_tree != NULL && w->pos_valid)
-        wlr_scene_node_set_position(&w->popup_tree->node, w->x + bw, w->y + bw);
+    const int32_t old_bw = window_border_width(w);
+    window_border_toggle_one(w);
 
-    const bool want_border = !w->fullscreen && bw > 0;
-    const bool want_tab =
-        w->decoration != NULL && w->decoration->tree != NULL && !w->fullscreen;
+    const int32_t new_bw = window_border_width(w);
+    if (old_bw == new_bw) return;
 
-    if (want_border && w->border.rect == NULL) {
-        border_create(&w->border, w->frame_tree);
-        if (w->border.rect != NULL) {
-            border_set_color(&w->border, w->border_fade.cur);
-            window_update_border(w);
-            if (w->decoration != NULL && w->decoration->shadow != NULL) {
-                wlr_scene_node_place_above(
-                    &w->border.rect->node, &w->decoration->shadow->node
-                );
-            }
-        }
-    } else if (!want_border && w->border.rect != NULL) {
-        border_destroy(&w->border);
-    }
-
-    if (want_tab && w->border_tab.rect == NULL) {
-        border_create(&w->border_tab, w->decoration->tree);
-        border_set_color(&w->border_tab, w->border_fade.cur);
-        deco_update_position(w);
-    } else if (!want_tab && w->border_tab.rect != NULL) {
-        border_destroy(&w->border_tab);
-    }
-
-    if (w->border.rect != NULL) window_update_border(w);
-
-    deco_update_position(w);
+    w->prop_valid = false;
+    w->has_target = false;
+    window_apply_target(w, w->x, w->y, w->width, w->height);
 }
 
 void window_refresh_borders(void) {
