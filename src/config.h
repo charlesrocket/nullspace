@@ -169,7 +169,7 @@
 
 #define CFG_BLUR_PASSES                    2
 #define CFG_BLUR_RADIUS                    7
-#define CFG_BLUR_NOISE                     0.03f
+#define CFG_BLUR_NOISE                     0.01f
 #define CFG_BLUR_BRIGHTNESS                1.0f
 #define CFG_BLUR_CONTRAST                  1.0f
 #define CFG_BLUR_SATURATION                1.0f
