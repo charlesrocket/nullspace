@@ -226,20 +226,21 @@ surface_at(double lx, double ly, double* sx, double* sy) {
 }
 
 static void check_constraint_region(void) {
-    if (active_constraint == NULL) return;
+    struct wlr_pointer_constraint_v1* constraint = active_constraint;
+    if (constraint == NULL) return;
 
     if (active_confine_requires_warp) {
         active_confine_requires_warp = false;
 
         double sx, sy;
         if (surface_at(server.cursor->x, server.cursor->y, &sx, &sy)
-                == active_constraint->surface
+                == constraint->surface
             && !pixman_region32_contains_point(
-                &active_constraint->region, (int)floor(sx), (int)floor(sy), NULL
+                &constraint->region, (int)floor(sx), (int)floor(sy), NULL
             )) {
             int nboxes;
             pixman_box32_t* boxes =
-                pixman_region32_rectangles(&active_constraint->region, &nboxes);
+                pixman_region32_rectangles(&constraint->region, &nboxes);
 
             if (nboxes > 0) {
                 double tx = (boxes[0].x1 + boxes[0].x2) / 2.0;
@@ -249,12 +250,18 @@ static void check_constraint_region(void) {
 
                 wlr_cursor_warp_closest(server.cursor, NULL, gx, gy);
                 cursor_refresh_focus();
+
+                constraint = active_constraint;
+                if (constraint == NULL) {
+                    pixman_region32_clear(&confine_region);
+                    return;
+                }
             }
         }
     }
 
-    if (active_constraint->type == WLR_POINTER_CONSTRAINT_V1_CONFINED) {
-        pixman_region32_copy(&confine_region, &active_constraint->region);
+    if (constraint->type == WLR_POINTER_CONSTRAINT_V1_CONFINED) {
+        pixman_region32_copy(&confine_region, &constraint->region);
     } else {
         pixman_region32_clear(&confine_region);
     }
