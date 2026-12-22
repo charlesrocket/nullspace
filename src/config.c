@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <math.h>
 #include <ns-util.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -260,7 +261,7 @@ static size_t fmt_long(char* buf, size_t size, long v) {
 
 static size_t fmt_double(char* buf, size_t size, double v, int decimals) {
     if (size < 2) return 0;
-    if (v != v) return 0;
+    if (isnan(v)) return 0;
 
     if (decimals < 0) decimals = 0;
     if (decimals > 9) decimals = 9;
