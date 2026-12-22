@@ -167,7 +167,17 @@ void wm_animation_tick_all(void) {
             animation_step(&w->anim, now);
             window_set_position(w, w->anim.current.x, w->anim.current.y);
 
-            if (w->anim.running && w->anim.type == ANIM_MOVE) {
+            if (!w->anim.running) {
+                const bool shrinking = w->anim.to.width < w->anim.from.width
+                                    || w->anim.to.height < w->anim.from.height;
+
+                if (w->anim.type == ANIM_MOVE && shrinking) {
+                    window_set_size(w, w->anim.to.width, w->anim.to.height);
+                    window_set_clip(w, w->anim.to.width, w->anim.to.height);
+                } else {
+                    window_clear_clip(w);
+                }
+            } else if (w->anim.type == ANIM_MOVE) {
                 window_set_clip(
                     w, w->anim.current.width, w->anim.current.height
                 );
@@ -342,6 +352,13 @@ void wm_switch_space_on(struct Output* out, int space) {
 
             window->space_hidden = false;
 
+            // Re-enable post-zoom client.
+            wlr_scene_node_set_enabled(&window->frame_tree->node, true);
+            if (window->popup_tree != NULL)
+                wlr_scene_node_set_enabled(&window->popup_tree->node, true);
+
+            deco_set_visible(window, true);
+
             if (window->hide_dir != 0 && window->anim.running) {
                 window->hide_dir = 0;
                 window->reveal_dir = 0;
@@ -450,6 +467,12 @@ void wm_restore_window(struct Window* window) {
         window->reveal_dir = 0;
         window->has_target = false;
         window_set_position(window, window->saved_x, window->saved_y);
+
+        wlr_scene_node_set_enabled(&window->frame_tree->node, true);
+        if (window->popup_tree != NULL)
+            wlr_scene_node_set_enabled(&window->popup_tree->node, true);
+
+        deco_set_visible(window, true);
     }
 
     seat_focus(window);

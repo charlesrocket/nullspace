@@ -26,6 +26,7 @@ src_files = files(
   'output.c',
   'cursor.c',
   'keymap.c',
+  'zoom.c',
   'animation.c',
   'background.c',
   'wallpaper.c',

@@ -16,6 +16,7 @@
 #include "seat.h"
 #include "security.h"
 #include "server.h"
+#include "zoom.h"
 
 #include <math.h>
 #include <nullspace/layouts.h>
@@ -523,13 +524,13 @@ void window_resync_clip(struct Window* window) {
         return;
     }
 #endif
-    wlr_scene_subsurface_tree_set_clip(&window->scene_tree->node, NULL);
 
     if (window->anim.running && window->anim.type == ANIM_MOVE) {
         window_set_clip(
             window, window->anim.current.width, window->anim.current.height
         );
-    } else {
+    } else if (window->width == window->anim.to.width
+               && window->height == window->anim.to.height) {
         window_clear_clip(window);
     }
 }
@@ -599,57 +600,64 @@ void window_apply_target(
     if (!w->fullscreen) window_clamp_to_usable(w, &nx, &ny, &nw, &nh);
 
     // Consume the reveal flag unconditionally.
-    int32_t reveal_dir = w->reveal_dir;
+    const int32_t reveal_dir = w->reveal_dir;
     w->reveal_dir = 0;
 
-    struct AnimationBox target = animation_box(nx, ny, nw, nh);
+    const struct AnimationBox target = animation_box(nx, ny, nw, nh);
     if (w->has_target && animation_box_eq(&w->target_box, &target)) return;
 
-    bool first = !w->has_target;
+    const bool first = !w->has_target;
     w->target_box = target;
     w->has_target = true;
 
-    if (!wm.animations.enabled || wm.resizing || w->skip_next_anim) {
+    const bool snap =
+        !wm.animations.enabled || wm.resizing || w->skip_next_anim;
+
+    const bool arriving = first && reveal_dir == 0 && !w->pos_valid;
+
+    if (snap || arriving) {
         w->skip_next_anim = false;
         w->anim.running = false;
+        w->anim.from = target;
+        w->anim.to = target;
         w->anim.current = target;
         window_set_position(w, nx, ny);
         window_set_size(w, nw, nh);
         window_clear_clip(w);
+
+        if (!snap) zoom_open(w);
         return;
     }
 
     struct AnimationBox from;
-    enum AnimationType type;
-    int32_t duration;
+    enum AnimationType type = ANIM_MOVE;
+    int32_t duration = wm.animations.duration_move;
 
-    if (first && (reveal_dir != 0 || !w->pos_valid)) {
-        if (reveal_dir != 0) {
-            // Horizontal space slide across the whole output.
-            struct Output* out = w->output;
-            if (out == NULL) out = output_primary();
-            int32_t offset = (out != NULL && out->width > 0) ? out->width : nw;
-            if (offset < 1) offset = 1;
-            from = target;
-            from.x = target.x + reveal_dir * offset;
-            type = ANIM_SPACE;
-            duration = wm.animations.duration_space;
-        } else { // slide from above/below
-            from = target;
-            from.y = wm.animations.open_from_top ? -target.height
-                                                 : target.y + target.height;
+    if (first && reveal_dir != 0) {
+        // Horizontal space slide across the whole output.
+        const struct Output* out = w->output;
+        if (out == NULL) out = output_primary();
 
-            type = ANIM_OPEN;
-            duration = wm.animations.duration_open;
-        }
+        const int32_t offset =
+            (out != NULL && out->width > 0) ? out->width : nw;
 
-        window_set_position(w, from.x, from.y);
-        window_set_size(w, target.width, target.height);
+        from = target;
+        from.x += reveal_dir * offset;
+        type = ANIM_SPACE;
+        duration = wm.animations.duration_space;
     } else {
         if (w->anim.running) {
             from = w->anim.current;
         } else if (w->pos_valid && w->width > 0 && w->height > 0) {
-            from = animation_box(w->x, w->y, w->width, w->height);
+            // If a shrink-hold is active, the surface is still at the old size.
+            const bool held =
+                w->width != w->anim.to.width || w->height != w->anim.to.height;
+
+            from = animation_box(
+                w->x, w->y, held ? w->anim.to.width : w->width,
+                held ? w->anim.to.height : w->height
+            );
+
 #ifdef XWAYLAND
         } else if (w->is_xwayland && w->xwayland_surface
                    && w->xwayland_surface->width > 0) {
@@ -670,18 +678,22 @@ void window_apply_target(
             from.width = target.width;
             from.height = target.height;
         }
-
-        type = ANIM_MOVE;
-        duration = wm.animations.duration_move;
     }
 
     animation_start(&w->anim, type, &from, &target, duration);
     window_set_position(w, w->anim.current.x, w->anim.current.y);
-    window_set_size(w, target.width, target.height);
 
     if (w->anim.running && type == ANIM_MOVE) {
+        const int32_t anim_w =
+            from.width > target.width ? from.width : target.width;
+
+        const int32_t anim_h =
+            from.height > target.height ? from.height : target.height;
+
+        window_set_size(w, anim_w, anim_h);
         window_set_clip(w, w->anim.current.width, w->anim.current.height);
     } else {
+        window_set_size(w, target.width, target.height);
         window_clear_clip(w);
     }
 }
@@ -1267,6 +1279,7 @@ static void window_do_map(struct Window* window) {
 static void window_do_unmap(struct Window* window) {
     if (!window->mapped) return;
 
+    const bool shown = !window->minimized && !window->space_hidden;
     window->mapped = false;
 
     overview_window_destroy(window);
@@ -1289,6 +1302,7 @@ static void window_do_unmap(struct Window* window) {
     wlr_handle_destroy(window);
     foreign_handle_destroy(window);
     window_capture_release(window);
+    zoom_close(window, shown);
 
     wlr_scene_node_set_enabled(&window->frame_tree->node, false);
     if (window->popup_tree)
@@ -1382,7 +1396,13 @@ static void window_handle_commit(struct wl_listener* l, void* data) {
         window->width = ow;
         window->height = oh;
 
-        if (!window->anim.running) window_clear_clip(window);
+        // Release a pinned shrink-hold clip only once the client has committed
+        // the animation's target size.
+        if (!window->anim.running && ow == window->anim.to.width
+            && oh == window->anim.to.height) {
+            window_clear_clip(window);
+        }
+
         if (resized) {
             deco_update_position(window);
             window_update_border(window);

@@ -49,6 +49,7 @@ struct Window {
         minimized_link;  // WindowManager.minimized_windows
 
     struct Output* output;
+    struct Zoom* zoom;             // ?NULL, running open animation
     struct Decoration* decoration; // ?NULL (stacking only, no tiles/fullscreen)
     struct Border border,          // surface
         border_tab;                // tab (stacking)
