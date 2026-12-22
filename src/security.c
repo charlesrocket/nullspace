@@ -419,7 +419,7 @@ static const char prompt_script[] =
     "--expire-time=0 --app-name='Permission request' -- \"$1\"";
 
 static pid_t spawn_perm_dialog(const struct Prompt* p, int stdout_fd) {
-    char text[2048];
+    char text[PATH_MAX * 2 + 128];
     char clean[PATH_MAX];
     const char* action = perm_actions[p->perm];
 
