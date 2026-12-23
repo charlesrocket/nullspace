@@ -636,14 +636,6 @@ void wm_init(void) {
         config.wallpaper_path ? config.wallpaper_path : CFG_WALLPAPER_PATH
     );
 
-    wm.wallpaper.pattern_bg_r = CFG_WALLPAPER_PATTERN_BG_R;
-    wm.wallpaper.pattern_bg_g = CFG_WALLPAPER_PATTERN_BG_G;
-    wm.wallpaper.pattern_bg_b = CFG_WALLPAPER_PATTERN_BG_B;
-    wm.wallpaper.pattern_dot_r = CFG_WALLPAPER_PATTERN_DOT_R;
-    wm.wallpaper.pattern_dot_g = CFG_WALLPAPER_PATTERN_DOT_G;
-    wm.wallpaper.pattern_dot_b = CFG_WALLPAPER_PATTERN_DOT_B;
-    wm.wallpaper.pattern_grid_spacing = CFG_WALLPAPER_PATTERN_GRID_SPACING;
-    wm.wallpaper.pattern_dot_radius = CFG_WALLPAPER_PATTERN_DOT_RADIUS;
     wm.wallpaper.blur_enabled = CFG_BLUR_WALLPAPER;
     wm.wallpaper.blur_radius = CFG_WALLPAPER_BLUR_RADIUS;
     wm.wallpaper.blur_passes = CFG_WALLPAPER_BLUR_PASSES;

@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <inttypes.h>
 #include <limits.h>
+#include <machine/atomic.h>
 #include <pixman.h>
 #include <pthread.h>
 #include <scenefx/types/wlr_scene.h>
@@ -39,10 +40,40 @@
 #define FADE_INTERVAL_MS 16
 #define FADE_STEPS       16 // ~256ms
 
+struct WpImage {
+    uint8_t* pixels;
+    int width, height;
+    uint refs;
+};
+
+static struct WpImage* wp_image_new(uint8_t* pixels, int w, int h) {
+    struct WpImage* img = malloc(sizeof(*img));
+    if (img == NULL) return NULL;
+
+    img->pixels = pixels;
+    img->width = w;
+    img->height = h;
+    img->refs = 1;
+
+    return img;
+}
+
+static struct WpImage* wp_image_ref(struct WpImage* img) {
+    if (img != NULL) atomic_add_int(&img->refs, 1);
+    return img;
+}
+
+static void wp_image_unref(struct WpImage* img) {
+    if (img == NULL) return;
+
+    if (atomic_fetchadd_int(&img->refs, (u_int)-1) == 1) {
+        free(img->pixels);
+        free(img);
+    }
+}
+
 static struct Wallpaper {
-    uint8_t* image_pixels;
-    int image_width, image_height;
-    bool loaded;
+    struct WpImage* image;
     struct wl_list outputs;
 } g_wallpaper = {
     .outputs = {.prev = &g_wallpaper.outputs, .next = &g_wallpaper.outputs},
@@ -51,30 +82,40 @@ static struct Wallpaper {
 struct WpJob {
     struct wl_list link;
     struct WallpaperOutput* wpo;
+    struct WpImage* src_image;
 
     uint32_t gen;
 
-    int32_t width, height;
-    int32_t src_w, src_h;
-    int32_t pattern_bg_r, pattern_bg_g, pattern_bg_b;
-    int32_t pattern_dot_r, pattern_dot_g, pattern_dot_b;
-    int32_t pattern_grid_spacing, pattern_dot_radius;
-    int32_t blur_radius, blur_passes;
+    int32_t width, height, //
+        blur_radius, blur_passes;
 
-    uint8_t *src, *sharp, *blurred;
+    uint8_t *sharp, *blurred;
 
-    bool blur_enabled, src_loaded;
+    bool blur_enabled;
+};
+
+struct WpLoadJob {
+    char* path;
+    uint8_t* pixels;
+
+    uint32_t gen;
+    struct wl_list link;
+
+    int width, height;
+    bool ok;
 };
 
 static struct {
     struct wl_event_source* wake_source;
     struct wl_list pending, completed;
+    struct wl_list pending_loads, completed_loads;
 
     pthread_t thread;
     pthread_mutex_t mutex;
     pthread_cond_t cond;
 
     uint32_t gen;
+    uint32_t load_gen;
     int wake_pipe[2];
 
     bool quit, started;
@@ -83,60 +124,6 @@ static struct {
     .cond = PTHREAD_COND_INITIALIZER,
     .wake_pipe = {-1, -1},
 };
-
-static void paint_default_pattern(
-    uint8_t* dst, int w, int h, int32_t bg_r, int32_t bg_g, int32_t bg_b,
-    int32_t dot_r, int32_t dot_g, int32_t dot_b, int32_t spacing,
-    int32_t dot_radius
-) {
-    if (w <= 0 || h <= 0) return;
-    if (spacing < 1) spacing = 1;
-    if (dot_radius < 0) dot_radius = 0;
-    if (dot_radius > spacing) dot_radius = spacing;
-
-    for (int y = 0; y < h; y++) {
-        for (int x = 0; x < w; x++) {
-            uint8_t* dp = &dst[((size_t)y * (size_t)w + (size_t)x) * 4];
-            dp[0] = (uint8_t)bg_b;
-            dp[1] = (uint8_t)bg_g;
-            dp[2] = (uint8_t)bg_r;
-            dp[3] = 255;
-        }
-    }
-
-    int cols = w / spacing;
-    int rows = h / spacing;
-    int used_w = cols * spacing;
-    int used_h = rows * spacing;
-    int offset_x = (w - used_w) / 2 + spacing / 2;
-    int offset_y = (h - used_h) / 2 + spacing / 2;
-
-    for (int row = 0; row < rows; row++) {
-        int gy = offset_y + row * spacing;
-        for (int col = 0; col < cols; col++) {
-            int gx = offset_x + col * spacing;
-            for (int dy = -dot_radius; dy <= dot_radius; dy++) {
-                int py = gy + dy;
-                if (py < 0 || py >= h) continue;
-
-                for (int dx = -dot_radius; dx <= dot_radius; dx++) {
-                    int px = gx + dx;
-                    if (px < 0 || px >= w) continue;
-                    if (dx * dx + dy * dy > dot_radius * dot_radius + 1)
-                        continue;
-
-                    uint8_t* dp =
-                        &dst[((size_t)py * (size_t)w + (size_t)px) * 4];
-
-                    dp[0] = (uint8_t)dot_b;
-                    dp[1] = (uint8_t)dot_g;
-                    dp[2] = (uint8_t)dot_r;
-                    dp[3] = 255;
-                }
-            }
-        }
-    }
-}
 
 static void put_px(uint8_t* p, uint8_t r, uint8_t g, uint8_t b) {
     p[0] = b;
@@ -214,7 +201,7 @@ static bool ppm_buf_read_int(struct ppm_buf* b, int* out) {
     char token[64];
     if (ppm_buf_token(b, token, sizeof(token)) != 0) return false;
 
-    char* end;
+    char* end = NULL;
     errno = 0;
     long v = strtol(token, &end, 10);
 
@@ -228,7 +215,7 @@ static bool ppm_buf_read_int(struct ppm_buf* b, int* out) {
 
 static bool
 read_whole_file(const char* path, uint8_t** out_data, size_t* out_size) {
-    int fd = open(path, O_RDONLY | O_NONBLOCK);
+    int fd = open(path, O_RDONLY);
     if (fd < 0) {
         log_warn("Failed to open '%s': %s", path, strerror(errno));
         return false;
@@ -302,7 +289,10 @@ static bool ppm_decode(
         return false;
     }
 
-    int width, height, maxval;
+    int width = 0;
+    int height = 0;
+    int maxval = 0;
+
     if (!ppm_buf_read_int(&b, &width) || !ppm_buf_read_int(&b, &height)
         || !ppm_buf_read_int(&b, &maxval)) {
         log_warn("Malformed PPM header in '%s'", path);
@@ -403,7 +393,10 @@ static uint8_t* png_decode_with(
     for (size_t i = 0; i < pixel_count; i++) {
         uint8_t* p = &px[i * 4];
         uint32_t a = p[3];
-        uint8_t r = p[0], g = p[1], b = p[2];
+        uint8_t r = p[0];
+        uint8_t g = p[1];
+        uint8_t b = p[2];
+
         if (a != 255) {
             r = (uint8_t)((r * a + 127) / 255);
             g = (uint8_t)((g * a + 127) / 255);
@@ -452,7 +445,8 @@ image_load(const char* path, uint8_t** out_px, int* out_w, int* out_h) {
 
 static uint8_t*
 box_downscale(const uint8_t* src, int sw, int sh, int k, int* ow, int* oh) {
-    int w = sw / k, h = sh / k;
+    int w = sw / k;
+    int h = sh / k;
     if (w <= 0 || h <= 0) return NULL;
 
     uint8_t* out = malloc((size_t)w * (size_t)h * 4);
@@ -469,6 +463,7 @@ box_downscale(const uint8_t* src, int sw, int sh, int k, int* ow, int* oh) {
         for (int j = 0; j < k; j++) {
             const uint8_t* row =
                 src + ((size_t)y * (size_t)k + (size_t)j) * (size_t)sw * 4;
+
             for (int x = 0; x < w; x++) {
                 const uint8_t* p = row + (size_t)x * (size_t)k * 4;
                 for (int i = 0; i < k; i++, p += 4) {
@@ -491,6 +486,7 @@ box_downscale(const uint8_t* src, int sw, int sh, int k, int* ow, int* oh) {
     free(acc);
     *ow = w;
     *oh = h;
+
     return out;
 }
 
@@ -500,11 +496,14 @@ scale_cover(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw, int dh) {
 
     double cover =
         (double)dw / sw > (double)dh / sh ? (double)dw / sw : (double)dh / sh;
+
     uint8_t* tmp = NULL;
     int k = (int)(1.0 / cover);
 
     if (k >= 2) {
-        int nw, nh;
+        int nw = 0;
+        int nh = 0;
+
         tmp = box_downscale(src, sw, sh, k, &nw, &nh);
         if (tmp == NULL) return false;
 
@@ -520,8 +519,9 @@ scale_cover(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw, int dh) {
     double off_y = ((double)sh - dh * inv) / 2.0;
 
     pixman_image_t* s = pixman_image_create_bits(
-        PIXMAN_x8r8g8b8, sw, sh, (uint32_t*)(uintptr_t)src, sw * 4
+        PIXMAN_x8r8g8b8, sw, sh, (uint32_t*)src, sw * 4
     );
+
     pixman_image_t* d = pixman_image_create_bits(
         PIXMAN_x8r8g8b8, dw, dh, (uint32_t*)dst, dw * 4
     );
@@ -546,6 +546,7 @@ scale_cover(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw, int dh) {
 
     if (s) pixman_image_unref(s);
     if (d) pixman_image_unref(d);
+
     free(tmp);
     return ok;
 }
@@ -618,9 +619,16 @@ static void box_blur(uint8_t* pixels, int w, int h, int radius) {
 
 static void wpjob_free(struct WpJob* job) {
     if (job == NULL) return;
-    free(job->src);
+    wp_image_unref(job->src_image);
     free(job->sharp);
     free(job->blurred);
+    free(job);
+}
+
+static void wp_load_job_free(struct WpLoadJob* job) {
+    if (job == NULL) return;
+    free(job->path);
+    free(job->pixels);
     free(job);
 }
 
@@ -637,38 +645,70 @@ static void wpjob_compute(struct WpJob* job) {
         return;
     }
 
-    if (!job->src_loaded
-        || !scale_cover(
-            job->src, job->src_w, job->src_h, job->sharp, job->width,
-            job->height
+    if (job->src_image == NULL) return;
+
+    if (!scale_cover(
+            job->src_image->pixels, job->src_image->width,
+            job->src_image->height, job->sharp, job->width, job->height
         )) {
-        paint_default_pattern(
-            job->sharp, job->width, job->height, job->pattern_bg_r,
-            job->pattern_bg_g, job->pattern_bg_b, job->pattern_dot_r,
-            job->pattern_dot_g, job->pattern_dot_b, job->pattern_grid_spacing,
-            job->pattern_dot_radius
-        );
+        log_warn("Scaling failed");
+        return;
     }
+
+    if (!job->blur_enabled) return;
 
     memcpy(job->blurred, job->sharp, image_size);
-
-    if (job->blur_enabled) {
-        for (int p = 0; p < job->blur_passes; p++) {
-            box_blur(job->blurred, job->width, job->height, job->blur_radius);
-        }
+    for (int p = 0; p < job->blur_passes; p++) {
+        box_blur(job->blurred, job->width, job->height, job->blur_radius);
     }
 }
+
+static void worker_wake(void) { (void)write(g_worker.wake_pipe[1], "x", 1); }
 
 static void* worker_main(void* arg) {
     (void)arg;
 
     pthread_mutex_lock(&g_worker.mutex);
     for (;;) {
-        while (wl_list_empty(&g_worker.pending) && !g_worker.quit) {
+        while (wl_list_empty(&g_worker.pending_loads)
+               && wl_list_empty(&g_worker.pending) && !g_worker.quit) {
             pthread_cond_wait(&g_worker.cond, &g_worker.mutex);
         }
 
         if (g_worker.quit) break;
+
+        if (!wl_list_empty(&g_worker.pending_loads)) {
+            struct WpLoadJob* ljob =
+                wl_container_of(g_worker.pending_loads.next, ljob, link);
+
+            wl_list_remove(&ljob->link);
+            uint32_t gen = g_worker.load_gen;
+
+            pthread_mutex_unlock(&g_worker.mutex);
+
+            if (ljob->gen == gen) {
+                uint8_t* px = NULL;
+                int w = 0;
+                int h = 0;
+
+                if (image_load(ljob->path, &px, &w, &h)) {
+                    ljob->pixels = px;
+                    ljob->width = w;
+                    ljob->height = h;
+                    ljob->ok = true;
+                }
+            }
+
+            pthread_mutex_lock(&g_worker.mutex);
+            if (ljob->ok && ljob->gen == g_worker.load_gen && !g_worker.quit) {
+                wl_list_insert(&g_worker.completed_loads, &ljob->link);
+                worker_wake();
+            } else {
+                wp_load_job_free(ljob);
+            }
+
+            continue;
+        }
 
         struct WpJob* job = wl_container_of(g_worker.pending.next, job, link);
         wl_list_remove(&job->link);
@@ -688,8 +728,7 @@ static void* worker_main(void* arg) {
         }
 
         wl_list_insert(&g_worker.completed, &job->link);
-        // TODO check interrupt/errors?
-        (void)!write(g_worker.wake_pipe[1], "x", 1);
+        worker_wake();
     }
 
     pthread_mutex_unlock(&g_worker.mutex);
@@ -733,24 +772,19 @@ static const struct wlr_buffer_impl wallpaper_buffer_impl = {
     .end_data_ptr_access = wallpaper_buffer_end_data_ptr_access,
 };
 
-static struct wallpaper_buffer* wallpaper_buffer_create(int w, int h) {
-    if (w <= 0 || h <= 0) return NULL;
+// Takes the ownership of `data`.
+static struct wallpaper_buffer*
+wallpaper_buffer_from_pixels(uint8_t* data, int w, int h) {
+    if (data == NULL || w <= 0 || h <= 0) return NULL;
+    if ((size_t)h > SIZE_MAX / ((size_t)w * 4)) return NULL;
 
-    size_t stride = (size_t)w * 4;
-    if ((size_t)h > SIZE_MAX / stride) return NULL;
-
-    uint8_t* data = malloc((size_t)h * stride);
-    if (data == NULL) return NULL;
-
-    struct wallpaper_buffer* buf = calloc(1, sizeof(*buf));
-    if (buf == NULL) {
-        free(data);
-        return NULL;
-    }
+    struct wallpaper_buffer* buf = malloc(sizeof(*buf));
+    if (buf == NULL) return NULL;
 
     wlr_buffer_init(&buf->base, &wallpaper_buffer_impl, w, h);
     buf->data = data;
-    buf->stride = stride;
+    buf->stride = (size_t)w * 4;
+
     return buf;
 }
 
@@ -759,7 +793,7 @@ bool wallpaper_blur_wanted(void) {
     if (server.overview_active) return true;
     if (!layouts_is_tiled(wm.layout)) return false;
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed) continue;
         if (!w->mapped) continue;
@@ -803,10 +837,16 @@ static int on_fade_tick(void* data) {
 
 static void wpo_free_cache(struct WallpaperOutput* wpo) {
     wpo_cancel_fade(wpo);
-    free(wpo->cached_sharp);
-    wpo->cached_sharp = NULL;
-    free(wpo->cached_blurred);
-    wpo->cached_blurred = NULL;
+    if (wpo->cached_sharp != NULL) {
+        wlr_buffer_drop(&wpo->cached_sharp->base);
+        wpo->cached_sharp = NULL;
+    }
+
+    if (wpo->cached_blurred != NULL) {
+        wlr_buffer_drop(&wpo->cached_blurred->base);
+        wpo->cached_blurred = NULL;
+    }
+
     wpo->drawn_valid = false;
 }
 
@@ -814,31 +854,16 @@ static void wpo_record_state(struct WallpaperOutput* wpo) {
     wpo->drawn_valid = true;
     wpo->drawn_w = wpo->width;
     wpo->drawn_h = wpo->height;
-    wpo->drawn_loaded = g_wallpaper.loaded;
+    wpo->drawn_loaded = (g_wallpaper.image != NULL);
     wpo->drawn_blur_active = wallpaper_blur_wanted();
     wpo->drawn_blur_enabled = wm.wallpaper.blur_enabled;
-
-    wpo->drawn_pattern_bg_r = wm.wallpaper.pattern_bg_r;
-    wpo->drawn_pattern_bg_g = wm.wallpaper.pattern_bg_g;
-    wpo->drawn_pattern_bg_b = wm.wallpaper.pattern_bg_b;
-    wpo->drawn_pattern_dot_r = wm.wallpaper.pattern_dot_r;
-    wpo->drawn_pattern_dot_g = wm.wallpaper.pattern_dot_g;
-    wpo->drawn_pattern_dot_b = wm.wallpaper.pattern_dot_b;
-    wpo->drawn_pattern_grid_spacing = wm.wallpaper.pattern_grid_spacing;
-    wpo->drawn_pattern_dot_radius = wm.wallpaper.pattern_dot_radius;
     wpo->drawn_blur_radius = wm.wallpaper.blur_radius;
     wpo->drawn_blur_passes = wm.wallpaper.blur_passes;
 }
 
-static bool
-wpo_upload_scene_buffer(struct WallpaperOutput* wpo, const uint8_t* data) {
-    struct wallpaper_buffer* buf =
-        wallpaper_buffer_create(wpo->width, wpo->height);
-    if (buf == NULL) return false;
-
-    memcpy(buf->data, data, (size_t)wpo->width * (size_t)wpo->height * 4);
+static void
+wpo_set_displayed(struct WallpaperOutput* wpo, struct wallpaper_buffer* buf) {
     wlr_scene_buffer_set_buffer(wpo->scene_buffer, &buf->base);
-    wlr_buffer_drop(&buf->base);
 
     pixman_region32_t opaque;
     pixman_region32_init_rect(
@@ -847,8 +872,6 @@ wpo_upload_scene_buffer(struct WallpaperOutput* wpo, const uint8_t* data) {
 
     wlr_scene_buffer_set_opaque_region(wpo->scene_buffer, &opaque);
     pixman_region32_fini(&opaque);
-
-    return true;
 }
 
 static void wpo_redraw(struct WallpaperOutput* wpo) {
@@ -857,38 +880,24 @@ static void wpo_redraw(struct WallpaperOutput* wpo) {
 
     wpo_cancel_fade(wpo);
 
-    const uint8_t* data =
+    struct wallpaper_buffer* to_display =
         wallpaper_blur_wanted() ? wpo->cached_blurred : wpo->cached_sharp;
 
-    if (!wpo_upload_scene_buffer(wpo, data)) return;
-
+    wpo_set_displayed(wpo, to_display);
     wpo_record_state(wpo);
 }
 
-static void
-wpo_redraw_with_fade(struct WallpaperOutput* wpo, const uint8_t* old_data) {
-    if (wpo->cached_sharp == NULL || wpo->cached_blurred == NULL) return;
-    if (wpo->width <= 0 || wpo->height <= 0) return;
-
+static void wpo_start_fade(
+    struct WallpaperOutput* wpo, struct wallpaper_buffer* old_buf,
+    struct wallpaper_buffer* new_buf
+) {
     wpo_cancel_fade(wpo);
 
-    size_t image_size = (size_t)wpo->width * (size_t)wpo->height * 4;
-
-    struct wallpaper_buffer* fbuf =
-        wallpaper_buffer_create(wpo->width, wpo->height);
-    if (fbuf == NULL) {
-        wpo_redraw(wpo);
-        return;
-    }
-
-    memcpy(fbuf->data, old_data, image_size);
-
     wpo->fade_buffer =
-        wlr_scene_buffer_create(server.background_tree, &fbuf->base);
-    wlr_buffer_drop(&fbuf->base);
+        wlr_scene_buffer_create(server.background_tree, &old_buf->base);
 
     if (wpo->fade_buffer == NULL) {
-        wpo_redraw(wpo);
+        wpo_set_displayed(wpo, new_buf);
         return;
     }
 
@@ -898,15 +907,7 @@ wpo_redraw_with_fade(struct WallpaperOutput* wpo, const uint8_t* old_data) {
 
     wlr_scene_buffer_set_opacity(wpo->fade_buffer, 1.0f);
 
-    const uint8_t* new_data =
-        wallpaper_blur_wanted() ? wpo->cached_blurred : wpo->cached_sharp;
-
-    if (!wpo_upload_scene_buffer(wpo, new_data)) {
-        wpo_cancel_fade(wpo);
-        return;
-    }
-
-    wpo_record_state(wpo);
+    wpo_set_displayed(wpo, new_buf);
 
     if (wpo->fade_timer == NULL && server.event_loop != NULL) {
         wpo->fade_timer =
@@ -932,30 +933,77 @@ static void apply_job(struct WpJob* job) {
         return;
     }
 
-    bool do_fade = (wpo->cached_sharp != NULL && wpo->cached_blurred != NULL);
+    struct wallpaper_buffer* new_sharp =
+        wallpaper_buffer_from_pixels(job->sharp, job->width, job->height);
 
-    uint8_t* old_sharp = wpo->cached_sharp;
-    uint8_t* old_blurred = wpo->cached_blurred;
-    bool old_was_blur = wpo->drawn_blur_active;
+    struct wallpaper_buffer* new_blurred =
+        wallpaper_buffer_from_pixels(job->blurred, job->width, job->height);
 
-    wpo->cached_sharp = job->sharp;
-    job->sharp = NULL;
+    if (new_sharp == NULL || new_blurred == NULL) {
+        if (new_sharp != NULL) {
+            wlr_buffer_drop(&new_sharp->base);
+            job->sharp = NULL;
+        }
 
-    wpo->cached_blurred = job->blurred;
-    job->blurred = NULL;
+        if (new_blurred != NULL) {
+            wlr_buffer_drop(&new_blurred->base);
+            job->blurred = NULL;
+        }
 
-    wpo->drawn_valid = false;
-
-    if (do_fade) {
-        const uint8_t* old_data = old_was_blur ? old_blurred : old_sharp;
-        wpo_redraw_with_fade(wpo, old_data);
-    } else {
-        wpo_redraw(wpo);
+        wpjob_free(job);
+        return;
     }
 
-    free(old_sharp);
-    free(old_blurred);
+    job->sharp = NULL;
+    job->blurred = NULL;
+
+    bool do_fade = (wpo->cached_sharp != NULL && wpo->cached_blurred != NULL);
+
+    struct wallpaper_buffer* old_sharp = wpo->cached_sharp;
+    struct wallpaper_buffer* old_blurred = wpo->cached_blurred;
+
+    struct wallpaper_buffer* old_displayed = NULL;
+    if (do_fade) {
+        old_displayed = wpo->drawn_blur_active ? old_blurred : old_sharp;
+    }
+
+    wpo->cached_sharp = new_sharp;
+    wpo->cached_blurred = new_blurred;
+    wpo->drawn_valid = false;
+
+    struct wallpaper_buffer* to_display =
+        wallpaper_blur_wanted() ? new_blurred : new_sharp;
+
+    if (do_fade && old_displayed != NULL) {
+        wpo_start_fade(wpo, old_displayed, to_display);
+    } else {
+        wpo_set_displayed(wpo, to_display);
+    }
+
+    wpo_record_state(wpo);
+
+    if (old_sharp != NULL) wlr_buffer_drop(&old_sharp->base);
+    if (old_blurred != NULL) wlr_buffer_drop(&old_blurred->base);
+
     wpjob_free(job);
+}
+
+static void apply_loaded_image(struct WpLoadJob* ljob) {
+    log_info("Loaded '%s' (%dx%d)", ljob->path, ljob->width, ljob->height);
+
+    struct WpImage* new_img =
+        wp_image_new(ljob->pixels, ljob->width, ljob->height);
+
+    if (new_img == NULL) {
+        log_warn("OOM applying loaded image");
+        return;
+    }
+
+    ljob->pixels = NULL;
+
+    struct WpImage* old = g_wallpaper.image;
+    g_wallpaper.image = new_img;
+    wp_image_unref(old);
 }
 
 static int on_worker_wake(int fd, uint32_t mask, void* data) {
@@ -965,9 +1013,40 @@ static int on_worker_wake(int fd, uint32_t mask, void* data) {
     char buf[64];
     while (read(fd, buf, sizeof(buf)) > 0) {}
 
+    bool loaded_new = false;
+
     pthread_mutex_lock(&g_worker.mutex);
 
-    struct WpJob *job, *tmp;
+    struct WpLoadJob* lj = NULL;
+    struct WpLoadJob* ltmp = NULL;
+    wl_list_for_each_safe(lj, ltmp, &g_worker.completed_loads, link) {
+        wl_list_remove(&lj->link);
+        uint32_t cur_gen = g_worker.load_gen;
+        pthread_mutex_unlock(&g_worker.mutex);
+
+        if (lj->ok && lj->gen == cur_gen) {
+            apply_loaded_image(lj);
+            loaded_new = true;
+        } else if (!lj->ok) {
+            log_warn(
+                "Failed to load '%s', using %s", lj->path,
+                g_wallpaper.image != NULL ? "previous wallpaper"
+                                          : "blank background"
+            );
+        }
+
+        wp_load_job_free(lj);
+        pthread_mutex_lock(&g_worker.mutex);
+    }
+
+    pthread_mutex_unlock(&g_worker.mutex);
+
+    if (loaded_new) { wallpaper_invalidate_all(); }
+
+    pthread_mutex_lock(&g_worker.mutex);
+
+    struct WpJob* job = NULL;
+    struct WpJob* tmp = NULL;
     wl_list_for_each_safe(job, tmp, &g_worker.completed, link) {
         wl_list_remove(&job->link);
         pthread_mutex_unlock(&g_worker.mutex);
@@ -986,6 +1065,8 @@ void wallpaper_worker_init(void) {
 
     wl_list_init(&g_worker.pending);
     wl_list_init(&g_worker.completed);
+    wl_list_init(&g_worker.pending_loads);
+    wl_list_init(&g_worker.completed_loads);
 
     if (pipe(g_worker.wake_pipe) < 0) {
         log_err("pipe() failed: %s", strerror(errno));
@@ -1033,14 +1114,28 @@ void wallpaper_worker_finish(void) {
 
     pthread_join(g_worker.thread, NULL);
 
-    struct WpJob *job, *tmp;
+    struct WpJob* job = NULL;
+    struct WpJob* tmp = NULL;
     wl_list_for_each_safe(job, tmp, &g_worker.pending, link) {
         wl_list_remove(&job->link);
         wpjob_free(job);
     }
+
     wl_list_for_each_safe(job, tmp, &g_worker.completed, link) {
         wl_list_remove(&job->link);
         wpjob_free(job);
+    }
+
+    struct WpLoadJob* lj = NULL;
+    struct WpLoadJob* ltmp = NULL;
+    wl_list_for_each_safe(lj, ltmp, &g_worker.pending_loads, link) {
+        wl_list_remove(&lj->link);
+        wp_load_job_free(lj);
+    }
+
+    wl_list_for_each_safe(lj, ltmp, &g_worker.completed_loads, link) {
+        wl_list_remove(&lj->link);
+        wp_load_job_free(lj);
     }
 
     if (g_worker.wake_source != NULL) {
@@ -1054,6 +1149,7 @@ void wallpaper_worker_finish(void) {
     g_worker.started = false;
     g_worker.quit = false;
     g_worker.gen = 0;
+    g_worker.load_gen = 0;
 }
 
 static void wpo_enqueue_rebuild(struct WallpaperOutput* wpo) {
@@ -1067,33 +1163,16 @@ static void wpo_enqueue_rebuild(struct WallpaperOutput* wpo) {
     job->width = wpo->width;
     job->height = wpo->height;
 
-    if (g_wallpaper.loaded && g_wallpaper.image_pixels != NULL) {
-        size_t sz = (size_t)g_wallpaper.image_width
-                  * (size_t)g_wallpaper.image_height * 4;
-        job->src = malloc(sz);
-        if (job->src != NULL) {
-            memcpy(job->src, g_wallpaper.image_pixels, sz);
-            job->src_w = g_wallpaper.image_width;
-            job->src_h = g_wallpaper.image_height;
-            job->src_loaded = true;
-        }
-    }
+    job->src_image = wp_image_ref(g_wallpaper.image);
 
-    job->pattern_bg_r = wm.wallpaper.pattern_bg_r;
-    job->pattern_bg_g = wm.wallpaper.pattern_bg_g;
-    job->pattern_bg_b = wm.wallpaper.pattern_bg_b;
-    job->pattern_dot_r = wm.wallpaper.pattern_dot_r;
-    job->pattern_dot_g = wm.wallpaper.pattern_dot_g;
-    job->pattern_dot_b = wm.wallpaper.pattern_dot_b;
-    job->pattern_grid_spacing = wm.wallpaper.pattern_grid_spacing;
-    job->pattern_dot_radius = wm.wallpaper.pattern_dot_radius;
     job->blur_radius = wm.wallpaper.blur_radius;
     job->blur_passes = wm.wallpaper.blur_passes;
     job->blur_enabled = wm.wallpaper.blur_enabled;
 
     pthread_mutex_lock(&g_worker.mutex);
 
-    struct WpJob *j, *tmp;
+    struct WpJob* j = NULL;
+    struct WpJob* tmp = NULL;
     wl_list_for_each_safe(j, tmp, &g_worker.pending, link) {
         if (j->wpo == wpo) {
             wl_list_remove(&j->link);
@@ -1115,28 +1194,36 @@ static void wpo_enqueue_rebuild(struct WallpaperOutput* wpo) {
 }
 
 bool wallpaper_load_image(const char* path) {
-    uint8_t* pixels = NULL;
-    int w = 0, h = 0;
+    if (path == NULL) return false;
 
-    if (path == NULL || !image_load(path, &pixels, &w, &h)) {
-        if (g_wallpaper.loaded) {
-            log_warn("Using previous wallpaper");
-        } else {
-            log_warn("Using default pattern");
-        }
-
+    if (!g_worker.started) {
+        log_warn("Cannot load wallpaper '%s': worker not started", path);
         return false;
     }
 
-    log_info("Loaded '%s' (%dx%d)", path, w, h);
-    free(g_wallpaper.image_pixels);
+    struct WpLoadJob* job = calloc(1, sizeof(*job));
+    if (job == NULL) return false;
 
-    g_wallpaper.image_pixels = pixels;
-    g_wallpaper.image_width = w;
-    g_wallpaper.image_height = h;
-    g_wallpaper.loaded = true;
+    job->path = strdup(path);
+    if (job->path == NULL) {
+        free(job);
+        return false;
+    }
 
-    wallpaper_invalidate_all();
+    pthread_mutex_lock(&g_worker.mutex);
+
+    struct WpLoadJob* j = NULL;
+    struct WpLoadJob* tmp = NULL;
+    wl_list_for_each_safe(j, tmp, &g_worker.pending_loads, link) {
+        wl_list_remove(&j->link);
+        wp_load_job_free(j);
+    }
+
+    job->gen = ++g_worker.load_gen;
+    wl_list_insert(g_worker.pending_loads.prev, &job->link);
+    pthread_cond_signal(&g_worker.cond);
+
+    pthread_mutex_unlock(&g_worker.mutex);
     return true;
 }
 
@@ -1146,7 +1233,8 @@ void wallpaper_invalidate_all(void) {
     pthread_mutex_lock(&g_worker.mutex);
     g_worker.gen++;
 
-    struct WpJob *job, *tmp;
+    struct WpJob* job = NULL;
+    struct WpJob* tmp = NULL;
     wl_list_for_each_safe(job, tmp, &g_worker.pending, link) {
         wl_list_remove(&job->link);
         wpjob_free(job);
@@ -1159,7 +1247,7 @@ void wallpaper_invalidate_all(void) {
 
     pthread_mutex_unlock(&g_worker.mutex);
 
-    struct WallpaperOutput* wpo;
+    struct WallpaperOutput* wpo = NULL;
     wl_list_for_each(wpo, &g_wallpaper.outputs, link) {
         wpo->drawn_valid = false;
         wpo_enqueue_rebuild(wpo);
@@ -1173,11 +1261,8 @@ void wallpaper_finish(void) {
         log_warn("wallpaper_finish with live outputs");
     }
 
-    free(g_wallpaper.image_pixels);
-    g_wallpaper.image_pixels = NULL;
-    g_wallpaper.image_width = 0;
-    g_wallpaper.image_height = 0;
-    g_wallpaper.loaded = false;
+    wp_image_unref(g_wallpaper.image);
+    g_wallpaper.image = NULL;
 }
 
 struct WallpaperOutput* wallpaper_output_create(struct Output* output) {
@@ -1207,7 +1292,10 @@ void wallpaper_output_destroy(struct WallpaperOutput* wpo) {
 
     if (g_worker.started) {
         pthread_mutex_lock(&g_worker.mutex);
-        struct WpJob *j, *tmp;
+        g_worker.gen++;
+
+        struct WpJob* j = NULL;
+        struct WpJob* tmp = NULL;
         wl_list_for_each_safe(j, tmp, &g_worker.pending, link) {
             if (j->wpo == wpo) {
                 wl_list_remove(&j->link);
@@ -1231,8 +1319,15 @@ void wallpaper_output_destroy(struct WallpaperOutput* wpo) {
         wpo->fade_timer = NULL;
     }
 
-    free(wpo->cached_sharp);
-    free(wpo->cached_blurred);
+    if (wpo->cached_sharp != NULL) {
+        wlr_buffer_drop(&wpo->cached_sharp->base);
+        wpo->cached_sharp = NULL;
+    }
+
+    if (wpo->cached_blurred != NULL) {
+        wlr_buffer_drop(&wpo->cached_blurred->base);
+        wpo->cached_blurred = NULL;
+    }
 
     if (wpo->scene_buffer != NULL) {
         wlr_scene_node_destroy(&wpo->scene_buffer->node);
@@ -1240,28 +1335,14 @@ void wallpaper_output_destroy(struct WallpaperOutput* wpo) {
 
     wl_list_remove(&wpo->link);
     free(wpo);
+
+    wallpaper_update_all();
 }
 
 static bool wpo_needs_rebuild(const struct WallpaperOutput* wpo) {
     if (wpo->cached_sharp == NULL || wpo->cached_blurred == NULL) return true;
     if (wpo->drawn_w != wpo->width || wpo->drawn_h != wpo->height) return true;
-    if (wpo->drawn_loaded != g_wallpaper.loaded) return true;
-
-    if (!g_wallpaper.loaded) {
-        if (wpo->drawn_pattern_bg_r != wm.wallpaper.pattern_bg_r) return true;
-        if (wpo->drawn_pattern_bg_g != wm.wallpaper.pattern_bg_g) return true;
-        if (wpo->drawn_pattern_bg_b != wm.wallpaper.pattern_bg_b) return true;
-        if (wpo->drawn_pattern_dot_r != wm.wallpaper.pattern_dot_r) return true;
-        if (wpo->drawn_pattern_dot_g != wm.wallpaper.pattern_dot_g) return true;
-        if (wpo->drawn_pattern_dot_b != wm.wallpaper.pattern_dot_b) return true;
-        if (wpo->drawn_pattern_grid_spacing
-            != wm.wallpaper.pattern_grid_spacing)
-            return true;
-
-        if (wpo->drawn_pattern_dot_radius != wm.wallpaper.pattern_dot_radius)
-            return true;
-    }
-
+    if (wpo->drawn_loaded != (g_wallpaper.image != NULL)) return true;
     if (wpo->drawn_blur_radius != wm.wallpaper.blur_radius) return true;
     if (wpo->drawn_blur_passes != wm.wallpaper.blur_passes) return true;
     if (wpo->drawn_blur_enabled != wm.wallpaper.blur_enabled) return true;
@@ -1303,12 +1384,12 @@ static void wpo_update(struct WallpaperOutput* wpo) {
 }
 
 void wallpaper_update_all(void) {
-    struct WallpaperOutput* wpo;
+    struct WallpaperOutput* wpo = NULL;
     wl_list_for_each(wpo, &g_wallpaper.outputs, link) { wpo_update(wpo); }
 }
 
 void wallpaper_update_output(struct Output* output) {
-    struct WallpaperOutput* wpo;
+    struct WallpaperOutput* wpo = NULL;
     wl_list_for_each(wpo, &g_wallpaper.outputs, link) {
         if (wpo->output == output) {
             wpo_update(wpo);

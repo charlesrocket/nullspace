@@ -104,103 +104,94 @@
 
 // grp:alt_shift_toggle | grp:alt_space_toggle | grp:ctrl_shift_toggle |
 // grp:win_space_toggle | grp:alt_caps_toggle
-#define CFG_KB_OPTIONS                     "grp:alt_space_toggle" // XKB options
-#define CFG_KB_LAYOUTS                     "us,no" // comma-separated layouts
-#define CFG_KB_RATE_HZ                     26      // repeats/sec
-#define CFG_KB_DELAY_MS                    600
+#define CFG_KB_OPTIONS                   "grp:alt_space_toggle" // XKB options
+#define CFG_KB_LAYOUTS                   "us,no" // comma-separated layouts
+#define CFG_KB_RATE_HZ                   26      // repeats/sec
+#define CFG_KB_DELAY_MS                  600
 
-#define CFG_INPUT_TOUCHSCREEN              true
-#define CFG_INPUT_TAP_STATE                1
-#define CFG_INPUT_GESTURES                 true
-#define CFG_INPUT_NATURAL_SCROLL           1
-#define CFG_INPUT_LEFT_HANDED              -1
-#define CFG_INPUT_MIDDLE_EMULATION         -1
-#define CFG_INPUT_DWT                      -1 // disable-while-typing
-#define CFG_INPUT_DRAG                     -1
+#define CFG_INPUT_TOUCHSCREEN            true
+#define CFG_INPUT_TAP_STATE              1
+#define CFG_INPUT_GESTURES               true
+#define CFG_INPUT_NATURAL_SCROLL         1
+#define CFG_INPUT_LEFT_HANDED            -1
+#define CFG_INPUT_MIDDLE_EMULATION       -1
+#define CFG_INPUT_DWT                    -1 // disable-while-typing
+#define CFG_INPUT_DRAG                   -1
 // -1/0 disabled | 1 timeout | 2 sticky
-#define CFG_INPUT_DRAG_LOCK                -1
+#define CFG_INPUT_DRAG_LOCK              -1
 // -1/0 disabled | 1 3fg | 2 4fg
-#define CFG_INPUT_THREE_FINGER_DRAG        -1
+#define CFG_INPUT_THREE_FINGER_DRAG      -1
 // 0 none | 1 flat | 2 adaptive | 4 custom
-#define CFG_INPUT_ACCEL_PROFILE            1
+#define CFG_INPUT_ACCEL_PROFILE          1
 // Valid range is (-1,1), (-2.0) to skip
-#define CFG_INPUT_ACCEL_SPD                (-2.0f)
+#define CFG_INPUT_ACCEL_SPD              (-2.0f)
 // 0 none | 1 button_areas | 2 clickfinger
-#define CFG_INPUT_CLICK_METHOD             -1
+#define CFG_INPUT_CLICK_METHOD           -1
 // 0 no_scroll | 1 two_finger | 2 edge | 4 on_button_down
-#define CFG_INPUT_SCROLL_METHOD            -1
+#define CFG_INPUT_SCROLL_METHOD          -1
 
-#define CFG_ROUNDED_CORNERS_RADIUS         8 // minimum is 2 (1/0 to disable)
+#define CFG_ROUNDED_CORNERS_RADIUS       8 // minimum is 2 (1/0 to disable)
 
-#define CFG_DECO_COLOR_ACTIVE              "#000000aa"
-#define CFG_DECO_COLOR_INACTIVE            "#000000aa"
-#define CFG_DECO_COLOR_FONT_ACTIVE         "#b0b4bc"
-#define CFG_DECO_COLOR_FONT_INACTIVE       "#b0b4bcaa"
-#define CFG_DECO_COLOR_BUTTON_ACTIVE       "#b40000aa"
-#define CFG_DECO_COLOR_BUTTON_INACTIVE     CFG_DECO_COLOR_FONT_INACTIVE
-#define CFG_DECO_SLIDER_HEIGHT             28
-#define CFG_DECO_FONT                      "Hack Nerd Font Bold 10"
+#define CFG_DECO_COLOR_ACTIVE            "#000000aa"
+#define CFG_DECO_COLOR_INACTIVE          "#000000aa"
+#define CFG_DECO_COLOR_FONT_ACTIVE       "#b0b4bc"
+#define CFG_DECO_COLOR_FONT_INACTIVE     "#b0b4bcaa"
+#define CFG_DECO_COLOR_BUTTON_ACTIVE     "#b40000aa"
+#define CFG_DECO_COLOR_BUTTON_INACTIVE   CFG_DECO_COLOR_FONT_INACTIVE
+#define CFG_DECO_SLIDER_HEIGHT           28
+#define CFG_DECO_FONT                    "Hack Nerd Font Bold 10"
 
-#define CFG_BORDER_WINDOW_WIDTH            1 // 0 to disable
-#define CFG_BORDER_WINDOW_COLOR_ACTIVE     CFG_DECO_COLOR_BUTTON_ACTIVE
-#define CFG_BORDER_WINDOW_COLOR_INACTIVE   "#4e4e4eaa"
+#define CFG_BORDER_WINDOW_WIDTH          1 // 0 to disable
+#define CFG_BORDER_WINDOW_COLOR_ACTIVE   CFG_DECO_COLOR_BUTTON_ACTIVE
+#define CFG_BORDER_WINDOW_COLOR_INACTIVE "#4e4e4eaa"
 
-#define CFG_BELL_DURATION_MS               460
-#define CFG_BELL_COOLDOWN_MS               500
-#define CFG_BELL_PEAK_ALPHA                0.4f
+#define CFG_BELL_DURATION_MS             460
+#define CFG_BELL_COOLDOWN_MS             500
+#define CFG_BELL_PEAK_ALPHA              0.4f
 
-#define CFG_ANIMATIONS_ENABLED             true
+#define CFG_ANIMATIONS_ENABLED           true
 
-#define CFG_ANIM_DURATION_WINDOW           250
-#define CFG_ANIM_DURATION_MOVE             250
-#define CFG_ANIM_DURATION_OPEN             250
-#define CFG_ANIM_DURATION_CLOSE            250
-#define CFG_ANIM_DURATION_SPACE            250
+#define CFG_ANIM_DURATION_WINDOW         250
+#define CFG_ANIM_DURATION_MOVE           250
+#define CFG_ANIM_DURATION_OPEN           250
+#define CFG_ANIM_DURATION_CLOSE          250
+#define CFG_ANIM_DURATION_SPACE          250
 
 // New window's vertical direction
 // (`true` slides new windows from above the screen).
-#define CFG_ANIM_OPEN_FROM_TOP             false
+#define CFG_ANIM_OPEN_FROM_TOP           false
 
 // Cubic bezier control points (x1, y1, x2, y2).
-#define CFG_ANIM_CURVE_MOVE                {0.25, 0.10, 0.25, 1.00}
-#define CFG_ANIM_CURVE_OPEN                {0.00, 0.00, 0.20, 1.00}
-#define CFG_ANIM_CURVE_CLOSE               {0.40, 0.00, 1.00, 1.00}
-#define CFG_ANIM_CURVE_SPACE               {0.25, 0.10, 0.25, 1.00}
+#define CFG_ANIM_CURVE_MOVE              {0.25, 0.10, 0.25, 1.00}
+#define CFG_ANIM_CURVE_OPEN              {0.00, 0.00, 0.20, 1.00}
+#define CFG_ANIM_CURVE_CLOSE             {0.40, 0.00, 1.00, 1.00}
+#define CFG_ANIM_CURVE_SPACE             {0.25, 0.10, 0.25, 1.00}
 
-#define CFG_BLUR_PASSES                    2
-#define CFG_BLUR_RADIUS                    7
-#define CFG_BLUR_NOISE                     0.01f
-#define CFG_BLUR_BRIGHTNESS                1.0f
-#define CFG_BLUR_CONTRAST                  1.0f
-#define CFG_BLUR_SATURATION                1.0f
-#define CFG_BLUR_STRENGTH                  0.9f
-#define CFG_BLUR_ALPHA                     1.0f
-#define CFG_BLUR_WINDOW                    true
-#define CFG_BLUR_WALLPAPER                 true
+#define CFG_BLUR_PASSES                  2
+#define CFG_BLUR_RADIUS                  7
+#define CFG_BLUR_NOISE                   0.01f
+#define CFG_BLUR_BRIGHTNESS              1.0f
+#define CFG_BLUR_CONTRAST                1.0f
+#define CFG_BLUR_SATURATION              1.0f
+#define CFG_BLUR_STRENGTH                0.9f
+#define CFG_BLUR_ALPHA                   1.0f
+#define CFG_BLUR_WINDOW                  true
+#define CFG_BLUR_WALLPAPER               true
 
-#define CFG_WINDOW_SHADOW_SIGMA            14.2f
-#define CFG_WINDOW_SHADOW_RADIUS           CFG_ROUNDED_CORNERS_RADIUS
-#define CFG_WINDOW_SHADOW_OPACITY          0.82f
+#define CFG_WINDOW_SHADOW_SIGMA          14.2f
+#define CFG_WINDOW_SHADOW_RADIUS         CFG_ROUNDED_CORNERS_RADIUS
+#define CFG_WINDOW_SHADOW_OPACITY        0.82f
 
-#define CFG_POPUP_SHADOW_SIGMA             CFG_WINDOW_SHADOW_SIGMA
-#define CFG_POPUP_SHADOW_SPREAD            8
-#define CFG_POPUP_SHADOW_OFFSET_X          0
-#define CFG_POPUP_SHADOW_OFFSET_Y          1
-#define CFG_POPUP_SHADOW_RADIUS            CFG_WINDOW_SHADOW_RADIUS
-#define CFG_POPUP_SHADOW_OPACITY           CFG_WINDOW_SHADOW_OPACITY
+#define CFG_POPUP_SHADOW_SIGMA           CFG_WINDOW_SHADOW_SIGMA
+#define CFG_POPUP_SHADOW_SPREAD          8
+#define CFG_POPUP_SHADOW_OFFSET_X        0
+#define CFG_POPUP_SHADOW_OFFSET_Y        1
+#define CFG_POPUP_SHADOW_RADIUS          CFG_WINDOW_SHADOW_RADIUS
+#define CFG_POPUP_SHADOW_OPACITY         CFG_WINDOW_SHADOW_OPACITY
 
-#define CFG_WALLPAPER_PATH                 "/usr/local/share/nullspace/wallpapers/warm.png"
-
-#define CFG_WALLPAPER_PATTERN_BG_R         0x12
-#define CFG_WALLPAPER_PATTERN_BG_G         0x12
-#define CFG_WALLPAPER_PATTERN_BG_B         0x12
-#define CFG_WALLPAPER_PATTERN_DOT_R        0x3a
-#define CFG_WALLPAPER_PATTERN_DOT_G        0xb5
-#define CFG_WALLPAPER_PATTERN_DOT_B        0x5e
-#define CFG_WALLPAPER_PATTERN_GRID_SPACING 24
-#define CFG_WALLPAPER_PATTERN_DOT_RADIUS   1
-#define CFG_WALLPAPER_BLUR_RADIUS          16
-#define CFG_WALLPAPER_BLUR_PASSES          2
+#define CFG_WALLPAPER_PATH               "/usr/local/share/nullspace/wallpapers/warm.png"
+#define CFG_WALLPAPER_BLUR_RADIUS        16
+#define CFG_WALLPAPER_BLUR_PASSES        2
 
 #ifdef XWAYLAND
 #define CFG_XWAYLAND false // lazy

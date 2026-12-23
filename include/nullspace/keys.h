@@ -192,38 +192,6 @@ struct IpcKeyMeta {
     )
 
 #define KEYS_TABLE_WALLPAPER(K_INT, K_FLOAT, K_BOOL, K_STR, K_SPECIAL)         \
-    K_INT(                                                                     \
-        "wallpaper_pattern_bg_r", IPC_A_RW, IPC_AFTER_WALLPAPER,               \
-        "pattern background red", wm.wallpaper.pattern_bg_r, 0, 255            \
-    )                                                                          \
-    K_INT(                                                                     \
-        "wallpaper_pattern_bg_g", IPC_A_RW, IPC_AFTER_WALLPAPER,               \
-        "pattern background green", wm.wallpaper.pattern_bg_g, 0, 255          \
-    )                                                                          \
-    K_INT(                                                                     \
-        "wallpaper_pattern_bg_b", IPC_A_RW, IPC_AFTER_WALLPAPER,               \
-        "pattern background blue", wm.wallpaper.pattern_bg_b, 0, 255           \
-    )                                                                          \
-    K_INT(                                                                     \
-        "wallpaper_pattern_dot_r", IPC_A_RW, IPC_AFTER_WALLPAPER,              \
-        "pattern dot red", wm.wallpaper.pattern_dot_r, 0, 255                  \
-    )                                                                          \
-    K_INT(                                                                     \
-        "wallpaper_pattern_dot_g", IPC_A_RW, IPC_AFTER_WALLPAPER,              \
-        "pattern dot green", wm.wallpaper.pattern_dot_g, 0, 255                \
-    )                                                                          \
-    K_INT(                                                                     \
-        "wallpaper_pattern_dot_b", IPC_A_RW, IPC_AFTER_WALLPAPER,              \
-        "pattern dot blue", wm.wallpaper.pattern_dot_b, 0, 255                 \
-    )                                                                          \
-    K_INT(                                                                     \
-        "wallpaper_pattern_grid_spacing", IPC_A_RW, IPC_AFTER_WALLPAPER,       \
-        "pattern grid spacing", wm.wallpaper.pattern_grid_spacing, 1, 512      \
-    )                                                                          \
-    K_INT(                                                                     \
-        "wallpaper_pattern_dot_radius", IPC_A_RW, IPC_AFTER_WALLPAPER,         \
-        "pattern dot radius", wm.wallpaper.pattern_dot_radius, 0, 128          \
-    )                                                                          \
     K_BOOL(                                                                    \
         "wallpaper_blur_enabled", IPC_A_RW, IPC_AFTER_MANAGE, "true|false",    \
         "enable wallpaper blur", wm.wallpaper.blur_enabled                     \
