@@ -1762,7 +1762,9 @@ void window_destroy(struct Window* window) {
     dialog_detach(window);
 
     if (window->mapped) window_do_unmap(window);
+#ifdef XWAYLAND
     if (window->xwayland_surface != NULL) window->xwayland_surface->data = NULL;
+#endif
 
     struct Window* child;
     wl_list_for_each(child, &wm.windows, link) {
