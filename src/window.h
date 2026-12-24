@@ -94,6 +94,7 @@ struct Window {
         overview_w, overview_h,         //
         ov_target_x, ov_target_y, ov_from_x, ov_from_y;
 
+    int32_t clip_w, clip_h;
     float size_per, // tiled size weight
         ov_scale,   // 0.0-1 hover progress
         ov_scale_from, ov_scale_to;

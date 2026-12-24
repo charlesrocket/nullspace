@@ -39,7 +39,6 @@
 #define OVERVIEW_MARGIN     20
 #define OVERVIEW_GAP        20 // between windows
 #define OVERVIEW_SPACE_GAP  40 // between spaces
-#define OV_ANIM_MS          200
 #define OV_CLOSING_TICK_MS  8
 #define DRAG_THRESHOLD      4.0
 #define MAX_WINDOWS         256
@@ -95,7 +94,8 @@ static int32_t clamp_i(int32_t v, int32_t lo, int32_t hi) {
 }
 
 static double anim_progress(double* eased) {
-    const double t = (double)(animation_now_ms() - ov_anim_start) / OV_ANIM_MS;
+    const double t = (double)(animation_now_ms() - ov_anim_start)
+                   / wm.animations.duration_move;
     *eased = t >= 1.0 ? 1.0 : animation_ease(t > 0.0 ? t : 0.0, ANIM_MOVE);
     return t;
 }
@@ -458,7 +458,7 @@ static void closing_start(void) {
     struct wl_event_loop* loop = wl_display_get_event_loop(server.display);
     ov_closing_timer = wl_event_loop_add_timer(loop, closing_timer_cb, NULL);
     if (ov_closing_timer == NULL) {
-        ov_anim_start -= OV_ANIM_MS;
+        ov_anim_start -= wm.animations.duration_move;
         closing_step();
         return;
     }

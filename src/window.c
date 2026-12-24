@@ -254,10 +254,14 @@ static void window_update_border(struct Window* window) {
     }
 
     const int32_t bw = window_border_width(window);
-    int32_t cw = window->width - 2 * bw;
-    int32_t ch = window->height - 2 * bw;
-    if (cw < 1) cw = 1;
-    if (ch < 1) ch = 1;
+    int32_t ow = window->width;
+    int32_t oh = window->height;
+
+    if (window->clip_w > 0) ow = imin(ow, window->clip_w);
+    if (window->clip_h > 0) oh = imin(oh, window->clip_h);
+
+    int32_t cw = ow - 2 * bw;
+    int32_t ch = oh - 2 * bw;
 
     const struct wlr_box content = {bw, bw, cw, ch};
     const struct fx_corner_radii radii = {
@@ -1994,24 +1998,33 @@ void window_set_tiled(struct Window* window, bool tiled) {
 }
 
 void window_set_clip(struct Window* window, int32_t w, int32_t h) {
+    window->clip_w = w;
+    window->clip_h = h;
+
+    const int32_t bw = window_border_width(window);
+    struct wlr_box clip = {.width = w - 2 * bw, .height = h - 2 * bw};
+    if (clip.width < 1) clip.width = 1;
+    if (clip.height < 1) clip.height = 1;
+
+    struct wlr_scene_tree* tree = window->scene_tree;
 #ifdef XWAYLAND
     if (window->is_xwayland) {
-        if (window->xw_surface_tree == NULL) return;
-
-        struct wlr_box clip = {.x = 0, .y = 0, .width = w, .height = h};
-        wlr_scene_subsurface_tree_set_clip(
-            &window->xw_surface_tree->node, &clip
-        );
-
-        return;
-    }
+        tree = window->xw_surface_tree;
+    } else
 #endif
-    struct wlr_box geo = window->xdg_toplevel->base->geometry;
-    struct wlr_box clip = {.x = geo.x, .y = geo.y, .width = w, .height = h};
-    wlr_scene_subsurface_tree_set_clip(&window->scene_tree->node, &clip);
+    {
+        clip.x = window->xdg_toplevel->base->geometry.x;
+        clip.y = window->xdg_toplevel->base->geometry.y;
+    }
+
+    if (tree != NULL) wlr_scene_subsurface_tree_set_clip(&tree->node, &clip);
+    window_update_border(window);
 }
 
 void window_clear_clip(struct Window* window) {
+    window->clip_w = window->clip_h = 0;
+    window_update_border(window);
+
 #ifdef XWAYLAND
     if (window->is_xwayland) {
         if (window->xw_surface_tree == NULL) return;

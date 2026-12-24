@@ -53,16 +53,6 @@ static struct fx_corner_radii radii_scale(struct fx_corner_radii r, double s) {
     };
 }
 
-static double zoom_ease(double t, enum AnimationType type) {
-    if (t < 0.0) t = 0.0;
-    if (t > 1.0) t = 1.0;
-    const double u = 1.0 - t;
-
-    if (type == ANIM_CLOSE) { return t * t * t; }
-
-    return 1.0 - u * u * u;
-}
-
 static bool no_input(struct wlr_scene_buffer* buf, double* sx, double* sy) {
     (void)buf;
     (void)sx;
@@ -258,7 +248,9 @@ static void handle_frame(struct wl_listener* l, void* data) {
         return;
     }
 
-    zm->scale = zm->from + (zm->to - zm->from) * zoom_ease(t, zm->type);
+    const double e = animation_ease(t, ANIM_MOVE); //  or `zm->type`?
+    zm->scale = zm->from + (zm->to - zm->from) * e;
+
     if (w != NULL) follow_window(zm, w);
 
     render(zm);
@@ -306,7 +298,8 @@ zoom_create(struct Window* w, enum AnimationType type, double from, double to) {
     zm->from = zm->scale = from;
     zm->to = to;
     zm->start_ms = 0;
-    zm->duration_ms = wm.animations.duration_open;
+    zm->duration_ms = (type == ANIM_CLOSE) ? wm.animations.duration_close
+                                           : wm.animations.duration_open;
 
     zm->frame.notify = handle_frame;
     wl_signal_add(&zm->output->events.frame, &zm->frame);
