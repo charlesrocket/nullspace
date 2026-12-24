@@ -1,7 +1,6 @@
 #include "zoom.h"
 
 #include "animation.h"
-#include "border.h"
 #include "decoration.h"
 #include "manager.h"
 #include "output.h"
@@ -21,22 +20,21 @@
 #include <wlr/types/wlr_output.h>
 
 struct Zoom {
+    struct wl_list link; // zooms
     struct wlr_output* output;
     struct wlr_scene_tree* tree;   // owns the nodes
     struct wlr_scene_tree* source; // unscaled nodes
-    struct wlr_scene_tree* view;   // scaled copy (rebuilt every frame)
+    struct wlr_scene_tree* view;   // scaled copy (rebuilt every step)
     struct Window* window;         // NULL when closing (may be freed)
 
-    struct wl_listener frame, output_destroy, tree_destroy;
-    struct wlr_box box; // outer geometry at scale 1
+    struct wl_listener output_destroy, tree_destroy;
 
-    enum AnimationType type;
-
-    double from, to, scale;
-    int64_t start_ms;
-    int32_t src_w, src_h, // natural outer size of unscaled nodes
-        duration_ms;
+    struct Animation anim; // `anim.current` is the current rendered state
+    int32_t src_w, src_h;  // natural outer size of unscaled nodes
+    bool tile;
 };
+
+static struct wl_list zooms = {&zooms, &zooms};
 
 static uint16_t radius_clamp(double r) {
     if (r <= 0.0) return 0;
@@ -60,10 +58,30 @@ static bool no_input(struct wlr_scene_buffer* buf, double* sx, double* sy) {
     return false;
 }
 
+// Scales edges only so the adjacent nodes stay adjacent.
+static bool scale_box(
+    struct wlr_box* out, int x, int y, int w, int h, double sx, double sy
+) {
+    const int x0 = (int)lround(x * sx);
+    const int y0 = (int)lround(y * sy);
+
+    *out = (struct wlr_box){
+        .x = x0,
+        .y = y0,
+        .width = (int)lround((x + w) * sx) - x0,
+        .height = (int)lround((y + h) * sy) - y0,
+    };
+
+    return out->width > 0 && out->height > 0;
+}
+
 static void copy_nodes(
     struct wlr_scene_tree* src, struct wlr_scene_tree* dst, int x, int y,
     double sx, double sy
 ) {
+    const double rs = sx < sy ? sx : sy;
+    struct wlr_box b;
+
     struct wlr_scene_node* node;
     wl_list_for_each(node, &src->children, link) {
         const int nx = x + node->x;
@@ -76,47 +94,30 @@ static void copy_nodes(
 
         if (node->type == WLR_SCENE_NODE_BLUR) {
             struct wlr_scene_blur* in = wlr_scene_blur_from_node(node);
-            if (in->width <= 0 || in->height <= 0) continue;
-
-            const int x0 = (int)lround(nx * sx);
-            const int x1 = (int)lround((nx + in->width) * sx);
-            const int y0 = (int)lround(ny * sy);
-            const int y1 = (int)lround((ny + in->height) * sy);
-            if (x1 <= x0 || y1 <= y0) continue;
+            if (!scale_box(&b, nx, ny, in->width, in->height, sx, sy)) continue;
 
             struct wlr_scene_blur* out =
-                wlr_scene_blur_create(dst, x1 - x0, y1 - y0);
+                wlr_scene_blur_create(dst, b.width, b.height);
 
             if (out == NULL) continue;
 
-            const double rs = sx < sy ? sx : sy;
-            const float rs_f =
-                (float)rs; // TODO maybe refactor to drop this convertion
-
-            wlr_scene_blur_set_strength(out, in->strength * rs_f); // TODO * rs?
+            wlr_scene_blur_set_strength(out, in->strength * (float)rs);
             wlr_scene_blur_set_alpha(out, in->alpha);
             wlr_scene_blur_set_corner_radii(out, radii_scale(in->corners, rs));
-
-            wlr_scene_node_set_position(&out->node, x0, y0);
+            wlr_scene_node_set_position(&out->node, b.x, b.y);
             wlr_scene_node_lower_to_bottom(&out->node);
-
             continue;
         }
 
         if (node->type == WLR_SCENE_NODE_RECT) {
             struct wlr_scene_rect* in = wlr_scene_rect_from_node(node);
-            const int x0 = (int)lround(nx * sx);
-            const int x1 = (int)lround((nx + in->width) * sx);
-            const int y0 = (int)lround(ny * sy);
-            const int y1 = (int)lround((ny + in->height) * sy);
-            if (x1 <= x0 || y1 <= y0) continue;
+            if (!scale_box(&b, nx, ny, in->width, in->height, sx, sy)) continue;
 
             struct wlr_scene_rect* out =
-                wlr_scene_rect_create(dst, x1 - x0, y1 - y0, in->color);
+                wlr_scene_rect_create(dst, b.width, b.height, in->color);
 
             if (out == NULL) continue;
 
-            const double rs = sx < sy ? sx : sy;
             wlr_scene_rect_set_corner_radii(out, radii_scale(in->corners, rs));
 
             if (in->clipped_region.area.width > 0
@@ -130,7 +131,7 @@ static void copy_nodes(
                 out->clipped_region = cr;
             }
 
-            wlr_scene_node_set_position(&out->node, x0, y0);
+            wlr_scene_node_set_position(&out->node, b.x, b.y);
             out->accepts_input = false;
             continue;
         }
@@ -142,50 +143,100 @@ static void copy_nodes(
 
         const int w = in->dst_width > 0 ? in->dst_width : in->buffer->width;
         const int h = in->dst_height > 0 ? in->dst_height : in->buffer->height;
-
-        const int x0 = (int)lround(nx * sx);
-        const int x1 = (int)lround((nx + w) * sx);
-        const int y0 = (int)lround(ny * sy);
-        const int y1 = (int)lround((ny + h) * sy);
-        if (x1 <= x0 || y1 <= y0) continue;
+        if (!scale_box(&b, nx, ny, w, h, sx, sy)) continue;
 
         struct wlr_scene_buffer* out = wlr_scene_buffer_create(dst, in->buffer);
         if (out == NULL) continue;
 
         wlr_scene_buffer_set_source_box(out, &in->src_box);
         wlr_scene_buffer_set_transform(out, in->transform);
-        wlr_scene_buffer_set_dest_size(out, x1 - x0, y1 - y0);
+        wlr_scene_buffer_set_dest_size(out, b.width, b.height);
         wlr_scene_buffer_set_opacity(out, in->opacity);
         wlr_scene_buffer_set_filter_mode(out, WLR_SCALE_FILTER_BILINEAR);
-        wlr_scene_buffer_set_corner_radii(out, radii_scale(in->corners, sx));
-        wlr_scene_node_set_position(&out->node, x0, y0);
-
+        wlr_scene_buffer_set_corner_radii(out, radii_scale(in->corners, rs));
+        wlr_scene_node_set_position(&out->node, b.x, b.y);
         out->point_accepts_input = no_input;
     }
 }
 
-static void sync_window(struct Zoom* zm, const struct Window* w) {
-    zm->box = (struct wlr_box){w->x, w->y, w->width, w->height};
-    zm->src_w = w->width > 0 ? w->width : 1;
-    zm->src_h = w->height > 0 ? w->height : 1;
+static double anchor(int32_t pos, int32_t len, int32_t start, int32_t span) {
+    if (span <= len) return 0.5;
+    const double a = (double)(pos - start) / (double)(span - len);
+    return a < 0.0 ? 0.0 : (a > 1.0 ? 1.0 : a);
 }
 
-static void render(struct Zoom* zm) { // TODO
+static struct AnimationBox
+anchor_point(const struct Window* w, const struct AnimationBox* box) {
+    double ax = 0.5, ay = 0.5;
+    struct wlr_box ua;
+
+    if (window_is_tile(w) && w->has_target && window_usable_area(w, &ua)) {
+        const int32_t gh = wm.tiled_gap_outer_h;
+        const int32_t gv = wm.tiled_gap_outer_v;
+
+        ax = anchor(
+            w->target_box.x, w->target_box.width, ua.x + gh, ua.width - 2 * gh
+        );
+
+        ay = anchor(
+            w->target_box.y, w->target_box.height, ua.y + gv, ua.height - 2 * gv
+        );
+    }
+
+    return (struct AnimationBox){
+        .x = box->x + (int32_t)lround(box->width * ax),
+        .y = box->y + (int32_t)lround(box->height * ay),
+    };
+}
+
+static struct AnimationBox destination(const struct Window* w) {
+    if (window_is_tile(w)) return w->target_box;
+
+    // Floating windows may be moved while they are open.
+    return (struct AnimationBox){
+        .x = w->x,
+        .y = w->y,
+        .width = w->target_box.width,
+        .height = w->target_box.height,
+    };
+}
+
+static struct AnimationBox natural_box(const struct Window* w) {
+    // Without a target, `anim.current` may be stale.
+    if (window_is_tile(w) && w->has_target) return w->anim.current;
+
+    return (struct AnimationBox){
+        .x = w->x,
+        .y = w->y,
+        .width = w->width,
+        .height = w->height,
+    };
+}
+
+static void sync_source(struct Zoom* zm, const struct Window* w) {
+    const struct AnimationBox box = natural_box(w);
+    zm->src_w = box.width > 0 ? box.width : 1;
+    zm->src_h = box.height > 0 ? box.height : 1;
+}
+
+static void retarget(
+    struct Zoom* zm, struct AnimationBox from, struct AnimationBox to,
+    int32_t duration
+) {
+    animation_start(&zm->anim, ANIM_MOVE, &from, &to, duration);
+}
+
+static void render(struct Zoom* zm) {
     if (zm->view != NULL) wlr_scene_node_destroy(&zm->view->node);
     zm->view = wlr_scene_tree_create(zm->tree);
     if (zm->view == NULL) return;
 
     // Never below 1px!
     // Every frame must cause damage to keep the frames coming.
-    int sw = (int)lround((double)zm->box.width * zm->scale);
-    int sh = (int)lround((double)zm->box.height * zm->scale);
-    if (sw < 1) sw = 1;
-    if (sh < 1) sh = 1;
-
-    wlr_scene_node_set_position(
-        &zm->view->node, zm->box.x + (zm->box.width - sw) / 2,
-        zm->box.y + (zm->box.height - sh) / 2
-    );
+    const struct AnimationBox* v = &zm->anim.current;
+    const int sw = v->width > 0 ? v->width : 1;
+    const int sh = v->height > 0 ? v->height : 1;
+    wlr_scene_node_set_position(&zm->view->node, v->x, v->y);
 
     struct wlr_scene_tree* content = wlr_scene_tree_create(zm->view);
     if (content == NULL) return;
@@ -216,9 +267,7 @@ send_frame_done(struct wlr_surface* surface, int sx, int sy, void* data) {
 }
 
 static void follow_window(struct Zoom* zm, struct Window* w) {
-    sync_window(zm, w);
-    zm->box.width = w->target_box.width;
-    zm->box.height = w->target_box.height;
+    sync_source(zm, w);
 
     wlr_scene_node_reparent(&zm->tree->node, w->frame_tree->node.parent);
     wlr_scene_node_place_above(&zm->tree->node, &w->frame_tree->node);
@@ -232,24 +281,25 @@ static void follow_window(struct Zoom* zm, struct Window* w) {
     wlr_surface_for_each_surface(surface, send_frame_done, &now);
 }
 
-static void handle_frame(struct wl_listener* l, void* data) {
-    (void)data;
-
-    struct Zoom* zm = wl_container_of(l, zm, frame);
+static void zoom_step(struct Zoom* zm, int64_t now) {
     struct Window* w = zm->window;
 
-    if (zm->start_ms == 0) zm->start_ms = animation_now_ms();
+    if (w != NULL) {
+        if (w->space_hidden || w->minimized) {
+            finish(zm);
+            return;
+        }
 
-    const double t =
-        (double)(animation_now_ms() - zm->start_ms) / (double)zm->duration_ms;
+        zm->tile = window_is_tile(w);
+        zm->anim.to = destination(w);
+        if (!zm->tile) zm->anim.from = anchor_point(w, &zm->anim.to);
+    }
 
-    if (t >= 1.0 || (w != NULL && (w->space_hidden || w->minimized))) {
+    animation_step(&zm->anim, now);
+    if (!zm->anim.running) {
         finish(zm);
         return;
     }
-
-    const double e = animation_ease(t, ANIM_MOVE); //  or `zm->type`?
-    zm->scale = zm->from + (zm->to - zm->from) * e;
 
     if (w != NULL) follow_window(zm, w);
 
@@ -270,17 +320,23 @@ static void handle_tree_destroy(struct wl_listener* l, void* data) {
     struct Zoom* zm = wl_container_of(l, zm, tree_destroy);
     if (zm->window != NULL) zm->window->zoom = NULL;
 
-    wl_list_remove(&zm->frame.link);
+    wl_list_remove(&zm->link);
     wl_list_remove(&zm->output_destroy.link);
     wl_list_remove(&zm->tree_destroy.link);
     free(zm);
 }
 
-static struct Zoom*
-zoom_create(struct Window* w, enum AnimationType type, double from, double to) {
+static struct Zoom* zoom_create(
+    struct Window* w, struct AnimationBox from, struct AnimationBox to,
+    int32_t duration
+) {
     const struct Output* o = w->output != NULL ? w->output : output_primary();
+
+    // Tiles move in step with their neighbours.
+    if (window_is_tile(w)) duration = wm.animations.duration_move;
+
     if (o == NULL || o->wlr_output == NULL || !o->wlr_output->enabled
-        || wm.animations.duration_open <= 0) {
+        || duration <= 0) {
         return NULL;
     }
 
@@ -294,31 +350,37 @@ zoom_create(struct Window* w, enum AnimationType type, double from, double to) {
     }
 
     zm->output = o->wlr_output;
-    zm->type = type;
-    zm->from = zm->scale = from;
-    zm->to = to;
-    zm->start_ms = 0;
-    zm->duration_ms = (type == ANIM_CLOSE) ? wm.animations.duration_close
-                                           : wm.animations.duration_open;
+    zm->tile = window_is_tile(w);
+    sync_source(zm, w);
+    retarget(zm, from, to, duration);
 
-    zm->frame.notify = handle_frame;
-    wl_signal_add(&zm->output->events.frame, &zm->frame);
     zm->output_destroy.notify = handle_output_destroy;
     wl_signal_add(&zm->output->events.destroy, &zm->output_destroy);
     zm->tree_destroy.notify = handle_tree_destroy;
     wl_signal_add(&zm->tree->node.events.destroy, &zm->tree_destroy);
+    wl_list_insert(&zooms, &zm->link);
 
     wlr_output_schedule_frame(zm->output);
     return zm;
 }
 
+struct AnimationBox zoom_box(struct Zoom* zm) { return zm->anim.current; }
+
 void zoom_open(struct Window* w) {
-    if (!w->mapped || w->space_hidden || w->minimized || w->zoom != NULL
+    if (!w->mapped || w->space_hidden || w->minimized
         || server.overview_active) {
         return;
     }
 
-    struct Zoom* zm = zoom_create(w, ANIM_OPEN, 0.0, 1.0);
+    const struct AnimationBox to = destination(w);
+    const struct AnimationBox from = anchor_point(w, &to);
+
+    if (w->zoom != NULL) { // moved while still opening: pop again
+        retarget(w->zoom, from, to, w->zoom->anim.duration_ms);
+        return;
+    }
+
+    struct Zoom* zm = zoom_create(w, from, to, wm.animations.duration_open);
     if (zm == NULL) return;
 
     zm->window = w;
@@ -329,9 +391,9 @@ void zoom_open(struct Window* w) {
 }
 
 void zoom_close(struct Window* w, bool shown) {
-    double from = 1.0;
+    struct AnimationBox from = natural_box(w);
     if (w->zoom != NULL) { // closed while still opening
-        from = w->zoom->scale;
+        from = w->zoom->anim.current;
         finish(w->zoom);
     }
 
@@ -340,7 +402,10 @@ void zoom_close(struct Window* w, bool shown) {
         return;
     }
 
-    struct Zoom* zm = zoom_create(w, ANIM_CLOSE, from, 0.0);
+    struct Zoom* zm = zoom_create(
+        w, from, anchor_point(w, &from), wm.animations.duration_close
+    );
+
     if (zm == NULL) return;
 
     // The client's surfaces are about to go away.
@@ -352,9 +417,35 @@ void zoom_close(struct Window* w, bool shown) {
 
     wlr_scene_node_set_enabled(&zm->source->node, false);
     copy_nodes(w->frame_tree, zm->source, 0, 0, 1.0, 1.0);
-    sync_window(zm, w);
 
     // Stay above the neighbours.
     wlr_scene_node_raise_to_top(&zm->tree->node);
     render(zm);
+}
+
+// Tile zooms + animations.
+void zoom_resync(void) {
+    struct Zoom *zm, *tmp;
+    wl_list_for_each_safe(zm, tmp, &zooms, link) {
+        if (!zm->tile) continue;
+
+        const struct AnimationBox from = zm->anim.current;
+        const struct AnimationBox to =
+            zm->window != NULL ? destination(zm->window) : zm->anim.to;
+
+        // Drop a ghost only if a tile would hit it.
+        if (zm->window == NULL && wm_tiles_collide(&from, &to, NULL)) {
+            finish(zm);
+            continue;
+        }
+
+        retarget(zm, from, to, zm->anim.duration_ms);
+    }
+}
+
+bool zoom_active(void) { return !wl_list_empty(&zooms); }
+
+void zoom_tick_all(int64_t now) {
+    struct Zoom *zm, *tmp;
+    wl_list_for_each_safe(zm, tmp, &zooms, link) zoom_step(zm, now);
 }

@@ -572,6 +572,7 @@ void window_apply_target(
     if (nw < 1) nw = 1;
     if (nh < 1) nh = 1;
 
+    const bool tile = window_is_tile(w);
     const int32_t bw = window_border_width(w);
     struct Window* parent = window_parent(w);
     bool transient = (parent != NULL) && !w->fullscreen;
@@ -650,7 +651,7 @@ void window_apply_target(
         type = ANIM_SPACE;
         duration = wm.animations.duration_space;
     } else {
-        if (w->anim.running) {
+        if (w->anim.running || (tile && !first)) {
             from = w->anim.current;
         } else if (w->pos_valid && w->width > 0 && w->height > 0) {
             // If a shrink-hold is active, the surface is still at the old size.
@@ -677,14 +678,17 @@ void window_apply_target(
         }
 
         // Close-fill
-        if ((w->width > 0 && w->width != from.width)
-            || (w->height > 0 && w->height != from.height)) {
+        if (!tile
+            && ((w->width > 0 && w->width != from.width)
+                || (w->height > 0 && w->height != from.height))) {
             from.width = target.width;
             from.height = target.height;
         }
     }
 
     animation_start(&w->anim, type, &from, &target, duration);
+    if (tile && type == ANIM_MOVE) wm.anim_resync = true;
+
     window_set_position(w, w->anim.current.x, w->anim.current.y);
 
     if (w->anim.running && type == ANIM_MOVE) {
@@ -712,6 +716,11 @@ void window_refresh_border_colors(void) {
     wl_list_for_each(w, &wm.windows, link) {
         if (!w->closed) window_apply_border_mix(w);
     }
+}
+
+bool window_is_tile(const struct Window* w) {
+    return layouts_is_tiled(wm.layout) && !w->fullscreen
+        && w->decoration == NULL;
 }
 
 static void window_border_fade_to(struct Window* w, bool active) {
@@ -1402,8 +1411,9 @@ static void window_handle_commit(struct wl_listener* l, void* data) {
 
         // Release a pinned shrink-hold clip only once the client has committed
         // the animation's target size.
-        if (!window->anim.running && ow == window->anim.to.width
-            && oh == window->anim.to.height) {
+        if (window_is_tile(window)
+            || (!window->anim.running && ow == window->anim.to.width
+                && oh == window->anim.to.height)) {
             window_clear_clip(window);
         }
 
@@ -2024,6 +2034,14 @@ void window_set_clip(struct Window* window, int32_t w, int32_t h) {
 }
 
 void window_clear_clip(struct Window* window) {
+    if (window_is_tile(window) && window->has_target) {
+        window_set_clip(
+            window, window->anim.current.width, window->anim.current.height
+        );
+
+        return;
+    }
+
     window->clip_w = window->clip_h = 0;
     window_update_border(window);
 

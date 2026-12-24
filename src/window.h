@@ -183,5 +183,7 @@ const char* window_app_id(const struct Window* window);
 void window_dialog_init(struct wl_display* display);
 void window_dialog_finish(void);
 bool window_is_modal(const struct Window* w);
+bool window_is_tile(const struct Window* w);
+
 struct Window* window_modal_target(struct Window* w);
 struct wlr_ext_image_capture_source_v1* window_capture_source(struct Window* w);

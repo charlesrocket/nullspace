@@ -2,6 +2,7 @@
 
 #include "config.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <time.h>
 
@@ -47,6 +48,10 @@ static void bake(struct BakedCurve* b, const struct AnimCurve* c) {
     }
 }
 
+static int32_t mix(int32_t from, int32_t to, double e) {
+    return from + (int32_t)floor((double)(to - from) * e + 0.5);
+}
+
 void animation_init(void) {
     bake(&baked_none, &(struct AnimCurve){0.25, 0.10, 0.25, 1.00});
     bake(&baked_move, &(struct AnimCurve)CFG_ANIM_CURVE_MOVE);
@@ -63,7 +68,8 @@ double animation_ease(double t, enum AnimationType type) {
 
     // Binary search the segment that brackets the requested x (= t) and
     // linearly interpolate y.
-    int lo = 0, hi = ANIM_BAKED_POINTS - 1;
+    int lo = 0;
+    int hi = ANIM_BAKED_POINTS - 1;
     while (hi - lo > 1) {
         int mid = (lo + hi) / 2;
         if (c->x[mid] <= t)
@@ -96,7 +102,7 @@ void animation_start(
     a->to = *to;
     a->current = *from;
     a->duration_ms = duration_ms;
-    a->start_ms = animation_now_ms();
+    a->start_ms = 0;
     a->running = duration_ms > 0 && !animation_box_eq(from, to);
 
     if (!a->running) a->current = *to;
@@ -104,6 +110,8 @@ void animation_start(
 
 bool animation_step(struct Animation* a, int64_t now_ms) {
     if (!a->running) return false;
+
+    if (a->start_ms == 0) a->start_ms = now_ms;
     if (a->duration_ms <= 0) {
         a->current = a->to;
         a->running = false;
@@ -116,17 +124,18 @@ bool animation_step(struct Animation* a, int64_t now_ms) {
         a->running = false;
         return false;
     }
+
     if (t < 0.0) t = 0.0;
 
     double e = animation_ease(t, a->type);
-    a->current.x = a->from.x + (int32_t)((double)(a->to.x - a->from.x) * e);
-    a->current.y = a->from.y + (int32_t)((double)(a->to.y - a->from.y) * e);
+    const struct AnimationBox *f = &a->from, *to = &a->to;
 
+    a->current.x = mix(f->x, to->x, e);
+    a->current.y = mix(f->y, to->y, e);
     a->current.width =
-        a->from.width + (int32_t)((double)(a->to.width - a->from.width) * e);
-
+        mix(f->x + f->width, to->x + to->width, e) - a->current.x;
     a->current.height =
-        a->from.height + (int32_t)((double)(a->to.height - a->from.height) * e);
+        mix(f->y + f->height, to->y + to->height, e) - a->current.y;
 
     return true;
 }

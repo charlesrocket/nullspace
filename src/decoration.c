@@ -1160,7 +1160,6 @@ void deco_set_visible(struct Window* window, bool visible) {
         deco->shadow_key_valid = false;
     }
 
-    if (!visible && sliding_deco == deco) sliding_deco = NULL;
     wlr_scene_node_set_enabled(&deco->tree->node, visible);
 
     if (deco->shadow != NULL) {

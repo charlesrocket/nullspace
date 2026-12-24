@@ -14,6 +14,7 @@
 #include "space.h"
 #include "wallpaper.h"
 #include "window.h"
+#include "zoom.h"
 
 #include <ns-util.h>
 #include <nullspace/layouts.h>
@@ -138,8 +139,109 @@ void wm_mark_space_urgent(int space) {
     wm_mark_space_urgent_on(output_focused(), space);
 }
 
+static bool is_peer(const struct Window* w) {
+    return !w->closed && w->mapped && !w->space_hidden && w->has_target
+        && window_is_tile(w);
+}
+
+// Narrows `lo`/`hi` to where the gap (`g0` start, `g1` end) is negative.
+static void narrow(int32_t g0, int32_t g1, double* lo, double* hi) {
+    if (g0 >= 0 && g1 >= 0) {
+        *hi = *lo;
+        return;
+    }
+
+    if (g0 < 0 && g1 < 0) return;
+
+    const double t = (double)g0 / ((double)g0 - (double)g1);
+    if (g0 >= 0 && t > *lo) *lo = t;
+    if (g1 >= 0 && t < *hi) *hi = t;
+}
+
+// True if two linearly moving window boxes overlap at any point.
+static bool collide(
+    const struct AnimationBox* a0, const struct AnimationBox* a1,
+    const struct AnimationBox* b0, const struct AnimationBox* b1
+) {
+    double lo = 0.0, hi = 1.0;
+    narrow(b0->x - a0->x - a0->width, b1->x - a1->x - a1->width, &lo, &hi);
+    narrow(a0->x - b0->x - b0->width, a1->x - b1->x - b1->width, &lo, &hi);
+    narrow(b0->y - a0->y - a0->height, b1->y - a1->y - a1->height, &lo, &hi);
+    narrow(a0->y - b0->y - b0->height, a1->y - b1->y - b1->height, &lo, &hi);
+
+    return hi - lo > 1e-6;
+}
+
+static struct AnimationBox visible_box(const struct Window* w) {
+    return w->zoom != NULL ? zoom_box(w->zoom) : w->anim.from;
+}
+
+bool wm_tiles_collide(
+    const struct AnimationBox* from, const struct AnimationBox* to,
+    const struct Window* self
+) {
+    struct Window* w;
+    wl_list_for_each(w, &wm.windows, link) {
+        if (w == self || !is_peer(w)) continue;
+
+        const struct AnimationBox now = visible_box(w);
+        if (collide(from, to, &now, &w->anim.to)) return true;
+    }
+
+    return false;
+}
+
+// Total edge movement (0 for non-moving clients).
+static int32_t travel(const struct Animation* a) {
+    const struct AnimationBox *f = &a->from, *t = &a->to;
+    return abs(t->x - f->x) + abs(t->y - f->y)
+         + abs(t->x + t->width - f->x - f->width)
+         + abs(t->y + t->height - f->y - f->height);
+}
+
+static void jump(struct Window* w) {
+    struct Animation* a = &w->anim;
+    a->from = a->current = a->to;
+    a->running = false;
+
+    window_set_position(w, a->to.x, a->to.y);
+    window_set_size(w, a->to.width, a->to.height);
+    window_clear_clip(w);
+    zoom_open(w);
+}
+
+static void resync_tiles(void) {
+    struct Window* w;
+    wl_list_for_each(w, &wm.windows, link) {
+        if (!is_peer(w)) continue;
+        w->anim.from = w->anim.current;
+        w->anim.start_ms = 0;
+    }
+
+    // Pop the farthest-moving window that collides until none do.
+    for (;;) {
+        struct Window* worst = NULL;
+        int32_t far = 0;
+
+        wl_list_for_each(w, &wm.windows, link) {
+            if (!is_peer(w) || travel(&w->anim) <= far) continue;
+
+            const struct AnimationBox now = visible_box(w);
+            if (!wm_tiles_collide(&now, &w->anim.to, w)) continue;
+
+            worst = w;
+            far = travel(&w->anim);
+        }
+
+        if (worst == NULL) break;
+        jump(worst);
+    }
+
+    zoom_resync();
+}
+
 bool wm_animation_active(void) {
-    if (bell.active) return true;
+    if (bell.active || zoom_active()) return true;
     if (!wm.animations.enabled) return false;
     struct Window* w;
     wl_list_for_each(w, &wm.windows, link) {
@@ -155,7 +257,11 @@ void wm_animation_tick_all(void) {
     int64_t now = animation_now_ms();
     bell_tick(now);
 
-    if (!wm.animations.enabled) return;
+    if (wm.anim_resync) {
+        wm.anim_resync = false;
+        resync_tiles();
+    }
+
     struct Window* w;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed || !w->mapped) continue;
@@ -168,11 +274,15 @@ void wm_animation_tick_all(void) {
             window_set_position(w, w->anim.current.x, w->anim.current.y);
 
             if (!w->anim.running) {
+                const bool move = w->anim.type == ANIM_MOVE;
                 const bool shrinking = w->anim.to.width < w->anim.from.width
                                     || w->anim.to.height < w->anim.from.height;
 
-                if (w->anim.type == ANIM_MOVE && shrinking) {
+                if (move) {
                     window_set_size(w, w->anim.to.width, w->anim.to.height);
+                }
+
+                if (move && shrinking) {
                     window_set_clip(w, w->anim.to.width, w->anim.to.height);
                 } else {
                     window_clear_clip(w);
@@ -191,6 +301,8 @@ void wm_animation_tick_all(void) {
             w->hide_dir = 0;
         }
     }
+
+    zoom_tick_all(now);
 }
 
 struct Window* wm_focus_stack_top(void) {

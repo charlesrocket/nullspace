@@ -46,7 +46,7 @@ struct WindowManager {
         deco_color_font_inactive[4], deco_color_inactive[4],
         deco_color_button_active[4], deco_color_button_inactive[4], mfact;
 
-    bool layout_dirty, resizing, smart_gaps, center_overspread,
+    bool anim_resync, layout_dirty, resizing, smart_gaps, center_overspread,
         center_when_single_stack, space_layout_locked[SPACE_COUNT];
 };
 
@@ -74,6 +74,11 @@ void wm_animation_tick_all(void);
 struct Window* wm_focus_stack_top(void);
 struct Window* wm_next_window(struct Window* window);
 struct Window* wm_focus_stack_top_except(struct Window* skip);
+
+bool wm_tiles_collide(
+    const struct AnimationBox* from, const struct AnimationBox* to,
+    const struct Window* self
+);
 
 bool wm_set_wallpaper_path(const char* path);
 void wm_invalidate_wallpaper(void);
