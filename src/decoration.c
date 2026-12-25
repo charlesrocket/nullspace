@@ -565,8 +565,27 @@ static float rrect_cover(
 void deco_update_shadow(struct Window* window) {
     struct Decoration* deco = window ? window->decoration : NULL;
     if (deco == NULL || deco->tree == NULL || deco->shadow == NULL) return;
-    if (wm.resizing) return;
     if (sliding_deco == deco) return;
+
+    if (window->clip_w > 0) {
+        const int32_t w = window_w(window);
+        const int32_t h = window_h(window);
+        const int M = shadow_margin();
+        const int cw = w + 2 * M;
+        const int ch = h + config.slider_height + 2 * M;
+
+        if (!deco->shadow->node.enabled && window->mapped) {
+            wlr_scene_node_set_enabled(&deco->shadow->node, true);
+        }
+
+        wlr_scene_buffer_set_dest_size(deco->shadow, cw, ch);
+        wlr_scene_node_set_position(
+            &deco->shadow->node, -M, -config.slider_height - M
+        );
+
+        deco->shadow_key_valid = false;
+        return;
+    }
 
     if (!deco->shadow->node.enabled && window->mapped) {
         wlr_scene_node_set_enabled(&deco->shadow->node, true);
@@ -759,10 +778,12 @@ void deco_update_blur(struct Window* window) {
     if (deco == NULL) return;
 
     const int32_t bw = window_border_width(window);
+    const int32_t win_w = window_w(window);
+    const int32_t win_h = window_h(window);
 
     if (deco->blur_win != NULL) {
-        int32_t cw = window_w(window) - 2 * bw;
-        int32_t ch = window_h(window) - 2 * bw;
+        int32_t cw = win_w - 2 * bw;
+        int32_t ch = win_h - 2 * bw;
         if (cw < 1) cw = 1;
         if (ch < 1) ch = 1;
 
@@ -840,11 +861,13 @@ update_tab_border(struct Window* window, const struct Decoration* deco) {
 }
 
 static int32_t window_w(const struct Window* w) {
-    return w->width > 0 ? w->width : 1;
+    int32_t ww = w->clip_w > 0 ? w->clip_w : w->width;
+    return ww > 0 ? ww : 1;
 }
 
 static int32_t window_h(const struct Window* w) {
-    return w->height > 0 ? w->height : 1;
+    int32_t wh = w->clip_h > 0 ? w->clip_h : w->height;
+    return wh > 0 ? wh : 1;
 }
 
 static int32_t tab_width_for(const struct Window* w) {

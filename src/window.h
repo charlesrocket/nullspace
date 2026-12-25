@@ -106,7 +106,8 @@ struct Window {
     bool initial_configure_sent, maximized, rules_applied, pending_icon_cleared,
         decoration_state_set, prop_valid, pos_valid, has_target, closed, mapped,
         fullscreen, space_hidden, minimized, blur_enabled, ov_scale_hooked,
-        skip_next_anim, snap_valid, border_disabled, border_rule_set;
+        skip_next_anim, snap_valid, border_disabled, border_rule_set,
+        max_saved_valid;
 
 #ifdef XWAYLAND
     bool is_xwayland,

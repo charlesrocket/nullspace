@@ -795,18 +795,27 @@ void window_set_maximized(struct Window* window, bool maximized) {
     if (window->maximized == maximized) return;
 
     if (maximized) {
-        struct wlr_box ua;
-        if (window_usable_area(window, &ua)) {
-            window_apply_target(window, ua.x, ua.y, ua.width, ua.height);
-        }
-    } else {
-        window_apply_target(
-            window, window->max_saved_x, window->max_saved_y,
-            window->max_saved_w, window->max_saved_h
+        window->max_saved_valid = window_logical_box(
+            window, &window->max_saved_x, &window->max_saved_y,
+            &window->max_saved_w, &window->max_saved_h
         );
     }
 
     window->maximized = maximized;
+
+    if (maximized) {
+        struct wlr_box ua;
+        if (window_usable_area(window, &ua)) {
+            window_apply_target(window, ua.x, ua.y, ua.width, ua.height);
+        }
+    } else if (window->max_saved_valid) {
+        window_apply_target(
+            window, window->max_saved_x, window->max_saved_y,
+            window->max_saved_w, window->max_saved_h
+        );
+
+        window->max_saved_valid = false;
+    }
 
     if (window->wlr_handle != NULL) {
         wlr_foreign_toplevel_handle_v1_set_maximized(
@@ -825,16 +834,8 @@ void window_set_maximized(struct Window* window, bool maximized) {
     }
 #endif
 
-    if (!maximized) {
-        window_apply_target(
-            window, window->max_saved_x, window->max_saved_y,
-            window->max_saved_w, window->max_saved_h
-        );
-    }
-
     wm_mark_layout_dirty();
 }
-
 static bool window_request_maximize(struct Window* w, bool maximized) {
     if (w == NULL || w->closed || w->space_hidden
         || layouts_is_tiled(wm.layout)) {
