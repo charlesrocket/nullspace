@@ -117,6 +117,10 @@ static void apply_after(enum IpcAfter a) {
 static float* deco_color_field(const char* name) {
     if (strcmp(name, "deco_color_active") == 0) return wm.deco_color_active;
     if (strcmp(name, "deco_color_inactive") == 0) return wm.deco_color_inactive;
+    if (strcmp(name, "deco_color_font_active") == 0)
+        return wm.deco_color_font_active;
+    if (strcmp(name, "deco_color_font_inactive") == 0)
+        return wm.deco_color_font_inactive;
     if (strcmp(name, "deco_color_button_active") == 0)
         return wm.deco_color_button_active;
 

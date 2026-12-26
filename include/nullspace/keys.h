@@ -211,6 +211,14 @@ struct IpcKeyMeta {
         "deco_color_inactive", IPC_A_RW, "#rrggbb[aa]", "inactive tab color"   \
     )                                                                          \
     K_SPECIAL(                                                                 \
+        "deco_color_font_active", IPC_A_RW, "#rrggbb[aa]",                     \
+        "active tab font color"                                                \
+    )                                                                          \
+    K_SPECIAL(                                                                 \
+        "deco_color_font_inactive", IPC_A_RW, "#rrggbb[aa]",                   \
+        "inactive tab font color"                                              \
+    )                                                                          \
+    K_SPECIAL(                                                                 \
         "deco_color_button_active", IPC_A_RW, "#rrggbb[aa]",                   \
         "decoration button active color"                                       \
     )                                                                          \
