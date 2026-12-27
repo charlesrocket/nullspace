@@ -243,7 +243,7 @@ static void resync_tiles(void) {
 bool wm_animation_active(void) {
     if (bell.active || zoom_active()) return true;
     if (!wm.animations.enabled) return false;
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed || !w->mapped) continue;
         if (w->anim.running || window_border_fading(w)) return true;

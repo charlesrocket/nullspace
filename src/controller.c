@@ -159,7 +159,8 @@ static int space_window_count(int space) {
     struct Output* o = output_focused();
     if (o == NULL) return 0;
     int n = 0;
-    struct Window* w;
+
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!w->closed && w->mapped && w->output == o && w->space == space) n++;
     }
@@ -215,8 +216,8 @@ static int special_get(const char* name, char* b, size_t n) {
     }
 
     float bc[4];
-    bool border_active;
-    const float* c;
+    bool border_active = false;
+    const float* c = NULL;
     if (border_color_key(name, &border_active)) {
         border_style_get(border_active, bc);
         c = bc;
@@ -300,7 +301,7 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
     switch (k->type) {
         case IPC_TYPE_INT:
             {
-                long x;
+                long x = 0;
                 if (!ns_parse_int(v, &x)) {
                     (void)snprintf(err, errlen, "expected int, got '%s'", v);
                     return false;

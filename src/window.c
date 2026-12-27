@@ -1601,7 +1601,7 @@ void window_refresh_border(struct Window* w) {
 }
 
 void window_refresh_borders(void) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) window_border_toggle_one(w);
 
     wl_list_for_each(w, &wm.windows, link) {
