@@ -5,6 +5,7 @@
 #include <glib-object.h>
 #include <glibconfig.h>
 #include <limits.h>
+#include <ns-util.h>
 #include <pango/pango-font.h>
 #include <pango/pango-layout.h>
 #include <pango/pango-types.h>
@@ -318,9 +319,9 @@ void text_node_set_text(struct text_node* node, const char* text) {
 
 void text_node_set_color(struct text_node* node, const float color[4]) {
     if (!node) return;
-    if (memcmp(node->color, color, sizeof(node->color)) == 0) return;
+    if (ns_color_equal(node->color, color)) return;
 
-    memcpy(node->color, color, sizeof(node->color));
+    for (int i = 0; i < 4; ++i) node->color[i] = color[i];
     if (node->buffer_node) render(node);
 }
 

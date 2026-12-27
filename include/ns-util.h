@@ -118,3 +118,21 @@ static inline bool ns_parse_hex_color(const char* s, float out[4]) {
 
     return true;
 }
+
+static inline bool ns_color_equal(const float a[4], const float b[4]) {
+    for (int i = 0; i < 4; ++i) {
+        union {
+            float f;
+            uint32_t u;
+        } ua = {.f = a[i]};
+
+        union {
+            float f;
+            uint32_t u;
+        } ub = {.f = b[i]};
+
+        if (ua.u != ub.u) return false;
+    }
+
+    return true;
+}
