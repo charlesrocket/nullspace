@@ -278,7 +278,7 @@ static void follow_window(struct Zoom* zm, struct Window* w) {
     if (surface == NULL) return;
 
     struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
+    (void)clock_gettime(CLOCK_MONOTONIC, &now);
     wlr_surface_for_each_surface(surface, send_frame_done, &now);
 }
 

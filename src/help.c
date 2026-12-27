@@ -94,7 +94,7 @@ static void bind_combo(const struct UserBind* bind, char* out, size_t size) {
 
     mods_prefix(bind->mods, mods, sizeof(mods));
     xkb_keysym_get_name(bind->key, key, sizeof(key));
-    snprintf(out, size, "%s%s", mods, key);
+    (void)snprintf(out, size, "%s%s", mods, key);
 }
 
 static void
@@ -103,15 +103,19 @@ bind_action_desc(const struct UserBind* bind, char* out, size_t size) {
         case ACTION_SPAWN:
             {
                 const char* const* argv = (const char* const*)bind->arg;
-                snprintf(out, size, "spawn %s", argv && argv[0] ? argv[0] : "");
+                (void)snprintf(
+                    out, size, "spawn %s", argv && argv[0] ? argv[0] : ""
+                );
+
                 return;
             }
         case ACTION_SPAWN_SHELL:
             {
-                snprintf(
+                (void)snprintf(
                     out, size, "spawn %s",
                     bind->arg ? (const char*)bind->arg : ""
                 );
+
                 return;
             }
         case ACTION_CLOSE: strlcpy(out, "close window", size); return;
@@ -133,12 +137,12 @@ bind_action_desc(const struct UserBind* bind, char* out, size_t size) {
     }
 
     if (bind->action >= ACTION_SPACE_0 && bind->action <= ACTION_SPACE_9) {
-        snprintf(
+        (void)snprintf(
             out, size, "switch to space %d", bind->action - ACTION_SPACE_0
         );
     } else if (bind->action >= ACTION_MOVE_TO_SPACE_0
                && bind->action <= ACTION_MOVE_TO_SPACE_9) {
-        snprintf(
+        (void)snprintf(
             out, size, "move window to space %d",
             bind->action - ACTION_MOVE_TO_SPACE_0
         );

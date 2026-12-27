@@ -150,9 +150,9 @@ static void color_to_hex(const float c[4], char out[10]) {
     unsigned int b = (unsigned int)(c[2] * 255.0f + 0.5f);
     unsigned int a = (unsigned int)(c[3] * 255.0f + 0.5f);
     if (a == 255)
-        snprintf(out, 10, "#%02x%02x%02x", r, g, b);
+        (void)snprintf(out, 10, "#%02x%02x%02x", r, g, b);
     else
-        snprintf(out, 10, "#%02x%02x%02x%02x", r, g, b, a);
+        (void)snprintf(out, 10, "#%02x%02x%02x%02x", r, g, b, a);
 }
 
 static int space_window_count(int space) {
@@ -302,12 +302,12 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
             {
                 long x;
                 if (!ns_parse_int(v, &x)) {
-                    snprintf(err, errlen, "expected int, got '%s'", v);
+                    (void)snprintf(err, errlen, "expected int, got '%s'", v);
                     return false;
                 }
 
                 if (x < k->min_i || x > k->max_i) {
-                    snprintf(
+                    (void)snprintf(
                         err, errlen, "%ld out of range [%d, %d]", x, k->min_i,
                         k->max_i
                     );
@@ -323,12 +323,12 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
             {
                 float x = 0;
                 if (!ns_parse_float(v, &x)) {
-                    snprintf(err, errlen, "expected float, got '%s'", v);
+                    (void)snprintf(err, errlen, "expected float, got '%s'", v);
                     return false;
                 }
 
                 if (x < k->min_f || x > k->max_f) {
-                    snprintf(
+                    (void)snprintf(
                         err, errlen, "%g out of range [%g, %g]", (double)x,
                         (double)k->min_f, (double)k->max_f
                     );
@@ -348,7 +348,7 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
                 else if (strcmp(v, "false") == 0)
                     x = false;
                 else {
-                    snprintf(
+                    (void)snprintf(
                         err, errlen, "expected bool (true|false), got '%s'", v
                     );
 
@@ -359,11 +359,13 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
                 apply_after(k->after);
                 return true;
             }
-        case IPC_TYPE_STR: snprintf(err, errlen, "read-only"); return false;
+        case IPC_TYPE_STR:
+            (void)snprintf(err, errlen, "read-only");
+            return false;
         case IPC_TYPE_SPECIAL:
             {
                 if (strcmp(k->name, "layout") == 0) {
-                    snprintf(
+                    (void)snprintf(
                         err, errlen,
                         "use set_layout request (config_value has different "
                         "semantics)"
@@ -373,7 +375,7 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
                 }
 
                 if (strcmp(k->name, "current_space") == 0) {
-                    snprintf(
+                    (void)snprintf(
                         err, errlen,
                         "use switch_space request (config_value has different "
                         "semantics)"
@@ -383,7 +385,7 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
                 }
 
                 if (!special_set(k->name, v)) {
-                    snprintf(
+                    (void)snprintf(
                         err, errlen, "invalid value '%s' for '%s'", v, k->name
                     );
 
@@ -394,7 +396,7 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
             }
     }
 
-    snprintf(err, errlen, "unknown key type");
+    (void)snprintf(err, errlen, "unknown key type");
     return false;
 }
 
@@ -439,7 +441,7 @@ send_value_to(struct wl_resource* res, uint32_t serial, const char* key) {
     char msg[128];
 
     if (k == NULL) {
-        snprintf(msg, sizeof msg, "unknown key '%s'", key);
+        (void)snprintf(msg, sizeof msg, "unknown key '%s'", key);
         send_error(
             res, serial, NULLSPACE_CONTROLLER_V1_STATUS_UNKNOWN_KEY, msg
         );
@@ -450,7 +452,7 @@ send_value_to(struct wl_resource* res, uint32_t serial, const char* key) {
     char buf[256];
     int rc = key_get(k, buf, sizeof buf);
     if (rc == -2) {
-        snprintf(
+        (void)snprintf(
             msg, sizeof msg, "'%s' has per-space values; use get_space_info",
             key
         );
@@ -463,7 +465,7 @@ send_value_to(struct wl_resource* res, uint32_t serial, const char* key) {
     }
 
     if (rc != 0) {
-        snprintf(msg, sizeof msg, "could not read '%s'", key);
+        (void)snprintf(msg, sizeof msg, "could not read '%s'", key);
         send_error(
             res, serial, NULLSPACE_CONTROLLER_V1_STATUS_UNKNOWN_KEY, msg
         );
@@ -715,7 +717,7 @@ static void ctl_set_config(
     char msg[256];
 
     if (k == NULL) {
-        snprintf(msg, sizeof msg, "unknown key '%s'", key);
+        (void)snprintf(msg, sizeof msg, "unknown key '%s'", key);
         send_error(
             res, serial, NULLSPACE_CONTROLLER_V1_STATUS_UNKNOWN_KEY, msg
         );
@@ -724,14 +726,14 @@ static void ctl_set_config(
     }
 
     if ((k->access & IPC_A_W) == 0) {
-        snprintf(msg, sizeof msg, "'%s' is read-only", key);
+        (void)snprintf(msg, sizeof msg, "'%s' is read-only", key);
         send_error(res, serial, NULLSPACE_CONTROLLER_V1_STATUS_READ_ONLY, msg);
         return;
     }
 
     char detail[128] = {0};
     if (!key_set(k, value, detail, sizeof detail)) {
-        snprintf(msg, sizeof msg, "'%s': %s", key, detail);
+        (void)snprintf(msg, sizeof msg, "'%s': %s", key, detail);
         send_error(
             res, serial, NULLSPACE_CONTROLLER_V1_STATUS_INVALID_VALUE, msg
         );
@@ -1083,7 +1085,7 @@ static void ctl_list_displays(
         if (wlr == NULL) continue;
 
         char scale_buf[16];
-        snprintf(scale_buf, sizeof scale_buf, "%g", (double)wlr->scale);
+        (void)snprintf(scale_buf, sizeof scale_buf, "%g", (double)wlr->scale);
         nullspace_controller_v1_send_display_info(
             res, wlr->name ? wlr->name : "", wlr->make ? wlr->make : "",
             wlr->model ? wlr->model : "", wlr->serial ? wlr->serial : "",

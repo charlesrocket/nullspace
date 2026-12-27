@@ -170,7 +170,7 @@ int main(int argc, char* argv[]) {
     log_info("Nullspace version %s", VERSION);
     config_init(config_arg);
 
-    signal(SIGPIPE, SIG_IGN);
+    (void)signal(SIGPIPE, SIG_IGN);
 
     struct sigaction sa_chld = {
         .sa_handler = on_sigchld, .sa_flags = SA_RESTART

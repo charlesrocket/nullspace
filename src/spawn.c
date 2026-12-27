@@ -16,7 +16,7 @@ static void restore_signals(void) {
     sigset_t set;
     sigemptyset(&set);
     sigprocmask(SIG_SETMASK, &set, NULL);
-    signal(SIGPIPE, SIG_DFL);
+    (void)signal(SIGPIPE, SIG_DFL);
 }
 
 static int do_spawn(const char* const* argv, const char* shell_cmd) {

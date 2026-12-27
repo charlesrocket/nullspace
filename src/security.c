@@ -200,7 +200,7 @@ static bool rule_set(const char* exe, enum Perm perm, enum Decision dec) {
 
 static int64_t now_mono_s(void) {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    (void)clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec;
 }
 
@@ -429,7 +429,7 @@ static pid_t spawn_perm_dialog(const struct Prompt* p, int stdout_fd) {
         const char* slash = strrchr(clean, '/');
         const char* name =
             (slash != NULL && slash[1] != '\0') ? slash + 1 : clean;
-        snprintf(
+        (void)snprintf(
             text, sizeof(text), "%s (%s) wants to %s.", name, clean, action
         );
     } else {
@@ -437,12 +437,13 @@ static pid_t spawn_perm_dialog(const struct Prompt* p, int stdout_fd) {
         if (slash != NULL && slash[1] != '\0') {
             size_t engine_len = (size_t)(slash - clean);
             if (engine_len > (size_t)ID_PART_MAX) engine_len = ID_PART_MAX;
-            snprintf(
+            (void)snprintf(
                 text, sizeof(text), "%s (%.*s) wants to %s.", slash + 1,
                 (int)engine_len, clean, action
             );
         } else {
-            snprintf(text, sizeof(text), "%s wants to %s.", clean, action);
+            (void
+            )snprintf(text, sizeof(text), "%s wants to %s.", clean, action);
         }
     }
 

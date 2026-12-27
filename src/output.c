@@ -224,7 +224,7 @@ static void output_handle_frame(struct wl_listener* l, void* data) {
     if (committed) session_lock_output_committed(out);
 
     struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
+    (void)clock_gettime(CLOCK_MONOTONIC, &now);
     wlr_scene_output_send_frame_done(out->scene_output, &now);
 
     if (committed && (wm_animation_active() || server.overview_active)) {

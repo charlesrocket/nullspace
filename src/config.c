@@ -1160,7 +1160,7 @@ static void load_user_config(const char* path) {
     if (f) {
         parse_config_file(f);
         if (ferror(f)) log_warn("Read error on '%s'", path);
-        fclose(f);
+        (void)fclose(f);
 
         log_info("Loaded '%s'", path);
         return;

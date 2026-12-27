@@ -86,7 +86,7 @@ void log_msg(
     if (level < current_level) return;
 
     char prefix[128] = "";
-    if (topic && *topic) snprintf(prefix, sizeof prefix, "[%s] ", topic);
+    if (topic && *topic) (void)snprintf(prefix, sizeof prefix, "[%s] ", topic);
 
     const char* base = NULL;
     if (file) {
@@ -101,9 +101,9 @@ void log_msg(
     char* full = malloc(len);
     if (full != NULL) {
         if (base != NULL)
-            snprintf(full, len, "%s%s [%s:%d]", prefix, fmt, base, line);
+            (void)snprintf(full, len, "%s%s [%s:%d]", prefix, fmt, base, line);
         else
-            snprintf(full, len, "%s%s", prefix, fmt);
+            (void)snprintf(full, len, "%s%s", prefix, fmt);
 
         _wlr_vlog(to_wlr(level), full, args);
         free(full);

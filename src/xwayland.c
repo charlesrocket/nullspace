@@ -166,7 +166,7 @@ static void xwayland_primary_apply(void) {
         xcb_randr_set_output_primary(conn, root, cache_output[i]);
         xcb_flush(conn);
 
-        snprintf(applied_name, sizeof(applied_name), "%s", target_name);
+        (void)snprintf(applied_name, sizeof(applied_name), "%s", target_name);
         cache_refresh_attempted = false;
         log_info("Primary output set to '%s'", applied_name);
 
@@ -350,14 +350,15 @@ static void xwayland_primary_set(struct Output* out) {
 
     if (strncmp(display_name, display, XWL_NAME_MAX) != 0) {
         xwayland_primary_close();
-        snprintf(display_name, sizeof(display_name), "%s", display);
+        (void)snprintf(display_name, sizeof(display_name), "%s", display);
     }
 
     if (strncmp(target_name, out->wlr_output->name, XWL_NAME_MAX) != 0) {
         cache_refresh_attempted = false;
     }
 
-    snprintf(target_name, sizeof(target_name), "%s", out->wlr_output->name);
+    (void
+    )snprintf(target_name, sizeof(target_name), "%s", out->wlr_output->name);
 
     if (strncmp(applied_name, target_name, XWL_NAME_MAX) == 0) { return; }
 

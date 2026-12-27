@@ -670,7 +670,7 @@ bool wm_set_wallpaper_path(const char* path) {
     if (path[0] != '/') {
         const char* home = getenv("HOME");
         if (home != NULL) {
-            snprintf(resolved, sizeof(resolved), "%s/%s", home, path);
+            (void)snprintf(resolved, sizeof(resolved), "%s/%s", home, path);
             full = resolved;
         }
     }
@@ -769,7 +769,7 @@ void wm_init(void) {
 
     {
         char cursor_size_fmt[16];
-        snprintf(
+        (void)snprintf(
             cursor_size_fmt, sizeof(cursor_size_fmt), "%u", config.cursor_size
         );
 
