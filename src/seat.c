@@ -823,6 +823,8 @@ void seat_refocus_after_drag(void) {
 
 void seat_clear_focus(void) {
     if (server.locked) return;
+    if (wlr_seat_keyboard_has_grab(server.seat)) return;
+
     struct wlr_surface* prev = server.seat->keyboard_state.focused_surface;
     if (prev != NULL) {
         struct Window* pw = seat_window_for_surface(prev);

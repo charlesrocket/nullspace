@@ -241,6 +241,7 @@ static void output_handle_request_state(struct wl_listener* l, void* data) {
     struct Output* out = output_from_wlr_output(ev->output);
     if (out != NULL) {
         output_update_geometry(out);
+        layer_rearrange_output(out);
         output_update_manager_config();
     }
 
