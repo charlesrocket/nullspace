@@ -117,7 +117,7 @@ static bool parse_field(char* field, const char* spec, struct WindowRule* r) {
     }
 
     if (strcmp(key, "border") == 0 && !r->has_border) {
-        bool b;
+        bool b = false;
         if (!parse_bool_value(val, &b)) {
             log_err(
                 "window rule \"%s\": border must be on/off (got \"%s\")", spec,
@@ -133,7 +133,7 @@ static bool parse_field(char* field, const char* spec, struct WindowRule* r) {
     }
 
     if (strcmp(key, "blur") == 0 && !r->has_blur) {
-        bool b;
+        bool b = false;
         if (!parse_bool_value(val, &b)) {
             log_err(
                 "window rule \"%s\": blur must be on/off (got \"%s\")", spec,
@@ -186,7 +186,7 @@ static bool parse_space_rule(const char* spec, struct SpaceRule* out) {
         }
 
         if (strcmp(key, "id") == 0) {
-            long l;
+            long l = 0;
             if (!ns_parse_int(val, &l) || l < 0 || l >= SPACE_COUNT) {
                 log_err(
                     "space rule \"%s\": id must be 0..%d", spec, SPACE_COUNT - 1

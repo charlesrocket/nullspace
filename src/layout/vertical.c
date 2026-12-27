@@ -45,7 +45,7 @@ static void strip_h_weighted(
 
     for (size_t i = 0; i < count; i++) {
         const float wp = weight_of(lw[start + i].window);
-        int32_t w;
+        int32_t w = 0;
 
         if (i == count - 1) {
             w = end - x;
@@ -150,7 +150,7 @@ void vertical_grid(
     int32_t right = g.x + g.gap_outer_h + inner_w;
 
     for (size_t r = 0; r < rows; r++) {
-        size_t start, count;
+        size_t start = 0, count = 0;
         if (r < first_group_rows) {
             start = r * base_cols;
             count = base_cols;
@@ -175,7 +175,7 @@ void vertical_grid(
         for (size_t k = 0; k < count; k++) {
             size_t i = start + k;
             float wp = weight_of(lw[i].window);
-            int32_t cw;
+            int32_t cw = 0;
 
             if (k == count - 1) {
                 cw = right - cell_x;

@@ -101,7 +101,7 @@ static double anim_progress(double* eased) {
 }
 
 static void overview_schedule_frame(void) {
-    struct Output* out;
+    struct Output* out = NULL;
     wl_list_for_each(out, &server.outputs, link) {
         if (!out->removed && out->wlr_output != NULL) {
             wlr_output_schedule_frame(out->wlr_output);
@@ -114,7 +114,7 @@ static void ov_cursor(const char* name) {
 }
 
 static struct Window* first_in_space(int space) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (ov_managed(w) && w->space == space) return w;
     }
@@ -124,7 +124,7 @@ static struct Window* first_in_space(int space) {
 
 static size_t collect_windows(int space, struct Window** out, size_t max) {
     size_t n = 0;
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_managed(w) || w->space != space) continue;
         if (n == max) break;
@@ -165,7 +165,7 @@ static int compute_gap_idx(int target_space) {
     if (!drag_active || drag_window == NULL || target_space < 0) return 0;
 
     int idx = 0;
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_managed(w) || w->space != target_space) continue;
         if (w == drag_window) continue;
@@ -183,7 +183,7 @@ static void walk_buffers(struct wlr_scene_node* node, BufferFn fn, void* data) {
         fn(wlr_scene_buffer_from_node(node), data);
     } else if (node->type == WLR_SCENE_NODE_TREE) {
         struct wlr_scene_tree* tree = wlr_scene_tree_from_node(node);
-        struct wlr_scene_node* child;
+        struct wlr_scene_node* child = NULL;
         wl_list_for_each(child, &tree->children, link) {
             walk_buffers(child, fn, data);
         }
@@ -208,7 +208,7 @@ static void scale_buf_cb(struct wlr_scene_buffer* buf, void* data) {
     wlr_scene_buffer_set_opaque_region(buf, &none);
     pixman_region32_fini(&none);
 
-    int px, py;
+    int px = 0, py = 0;
     wlr_scene_node_coords(&buf->node.parent->node, &px, &py);
     wlr_scene_node_set_position(
         &buf->node, (int)lround((double)(px - c->wx) * (c->z - 1.0)),
@@ -250,7 +250,7 @@ static bool ov_metrics(void) {
 
 static void compute_targets(void) {
     const struct Window* focus = wm.overview_focused;
-    struct Window* w;
+    struct Window* w = NULL;
 
     const bool inserting =
         drag_active && drag_window != NULL && drag_target_space >= 0;
@@ -363,7 +363,7 @@ static void compute_targets(void) {
 }
 
 static void ov_start_anim(void) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_managed(w)) continue;
         w->ov_from_x = w->x;
@@ -399,10 +399,10 @@ static bool ov_tree_ok(void) {
 }
 
 static bool closing_step(void) {
-    double e;
+    double e = 0.0;
     const bool done = anim_progress(&e) >= 1.0;
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (done && w->ov_scale_hooked) {
             wl_list_remove(&w->ov_scale_commit.link);
@@ -505,7 +505,7 @@ void overview_enter(void) {
     cursor_update_active_constraint();
     ov_cursor("default");
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_visible(w)) continue;
 
@@ -584,7 +584,7 @@ void overview_exit(void) {
     wlr_scene_node_set_enabled(&server.overlay_tree->node, true);
     wlr_scene_node_set_enabled(&server.overview_tree->node, false);
 
-    struct Window* w;
+    struct Window* w = NULL;
 
     // Put every surface back into its frame at `bw,bw`.
     wl_list_for_each(w, &wm.windows, link) {
@@ -675,10 +675,10 @@ bool overview_tick(void) {
     if (!server.overview_active) return false;
 
     if (ov_animating) {
-        double e;
+        double e = 0.0;
         if (anim_progress(&e) >= 1.0) ov_animating = false;
 
-        struct Window* w;
+        struct Window* w = NULL;
         wl_list_for_each(w, &wm.windows, link) {
             if (!ov_managed(w)) continue;
             if (drag_active && w == drag_window)
@@ -690,7 +690,7 @@ bool overview_tick(void) {
         }
     }
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_managed(w)) continue;
         if (drag_active && w == drag_window) {
@@ -787,7 +787,7 @@ bool overview_handle_key(
 }
 
 static struct Window* win_at(double lx, double ly) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each_reverse(w, &wm.windows, link) {
         if (!ov_managed(w)) continue;
         if (lx >= w->x && lx < w->x + scaled(w->width, (double)w->ov_scale)
@@ -848,7 +848,7 @@ static void overview_release(double cx) {
     wl_list_remove(&dragged->link);
 
     struct Window* anchor = NULL;
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_managed(w) || w->space != target) continue;
         if (w->ov_target_x

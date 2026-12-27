@@ -186,7 +186,7 @@ static void handle_set_icon(struct wl_listener* listener, void* data) {
         return;
     }
 
-    struct wlr_xdg_toplevel_icon_v1_buffer* b;
+    struct wlr_xdg_toplevel_icon_v1_buffer* b = NULL;
     wl_list_for_each(b, &src->buffers, link) {
         if (ic->buffer_count == cap) break;
 

@@ -167,7 +167,7 @@ static bool id_part_ok(const char* s) {
 }
 
 static struct Rule* rule_find(const char* exe) {
-    struct Rule* r;
+    struct Rule* r = NULL;
     wl_list_for_each(r, &rules, link) {
         if (strcmp(r->exe, exe) == 0) return r;
     }
@@ -206,7 +206,7 @@ static int64_t now_mono_s(void) {
 
 static void rule_reap_expired_snoozes(void) {
     int64_t now = now_mono_s();
-    struct Rule *r, *tmp;
+    struct Rule *r = NULL, *tmp = NULL;
     wl_list_for_each_safe(r, tmp, &rules, link) {
         bool has_decision = false;
         bool has_snooze = false;
@@ -309,12 +309,12 @@ static bool permission_visible(const char* exe, enum Perm perm) {
 }
 
 static bool enqueue_prompt(const char* exe, enum Perm perm) {
-    struct Prompt* p;
+    struct Prompt* p = NULL;
     wl_list_for_each(p, &prompts, link) {
         if (p->perm == perm && strcmp(p->exe, exe) == 0) return true;
     }
 
-    struct PendingPrompt* pp;
+    struct PendingPrompt* pp = NULL;
     wl_list_for_each(pp, &pending_prompts, link) {
         if (pp->perm == perm && strcmp(pp->exe, exe) == 0) return true;
     }
@@ -334,8 +334,8 @@ static bool enqueue_prompt(const char* exe, enum Perm perm) {
 
 static void prompt_free(struct Prompt* p) {
     if (p->pid > 0) {
-        int status;
-        pid_t r;
+        int status = 0;
+        pid_t r = 0;
         do {
             r = waitpid(p->pid, &status, WNOHANG);
         } while (r < 0 && errno == EINTR);
@@ -446,8 +446,8 @@ static pid_t spawn_perm_dialog(const struct Prompt* p, int stdout_fd) {
         }
     }
 
-    posix_spawn_file_actions_t fa;
-    posix_spawnattr_t attr;
+    posix_spawn_file_actions_t fa = {0};
+    posix_spawnattr_t attr = {0};
     if (posix_spawn_file_actions_init(&fa) != 0) return -1;
     if (posix_spawnattr_init(&attr) != 0) {
         posix_spawn_file_actions_destroy(&fa);
@@ -501,7 +501,7 @@ static int prompt_done(int fd, uint32_t mask, void* data) {
 
     struct Prompt* p = data;
     char buf[64] = {0};
-    ssize_t n;
+    ssize_t n = 0;
 
     do {
         n = read(fd, buf, sizeof(buf) - 1);
@@ -583,7 +583,7 @@ static int prompt_done(int fd, uint32_t mask, void* data) {
 }
 
 static void prompt_start(const char* exe, enum Perm perm) {
-    struct Prompt* p;
+    struct Prompt* p = NULL;
     wl_list_for_each(p, &prompts, link) {
         if (p->perm == perm && strcmp(p->exe, exe) == 0) return;
     }
@@ -698,7 +698,7 @@ static bool sandbox_identifier(
     if (ctx->sandbox_engine == NULL || !id_part_ok(ctx->sandbox_engine))
         return false;
     const char* app = ctx->app_id;
-    int n;
+    int n = 0;
     if (app != NULL && app[0] != '\0') {
         if (!id_part_ok(app)) return false;
         n = snprintf(buf, size, "%s/%s", ctx->sandbox_engine, app);
@@ -762,7 +762,7 @@ resolve_identity(const struct wl_client* client, char* buf, size_t size) {
 static const char* client_id_cached(struct wl_client* client) {
     struct wl_listener* l =
         wl_client_get_destroy_listener(client, client_id_destroy);
-    struct ClientId* c;
+    struct ClientId* c = NULL;
     if (l != NULL) {
         c = wl_container_of(l, c, destroy);
         return c->id[0] ? c->id : NULL;
@@ -826,7 +826,7 @@ bool security_filter_global(
 }
 
 void security_permission_finish(void) {
-    struct PendingPrompt *pp, *pptmp;
+    struct PendingPrompt *pp = NULL, *pptmp = NULL;
     wl_list_for_each_safe(pp, pptmp, &pending_prompts, link) {
         wl_list_remove(&pp->link);
         free(pp);
@@ -834,10 +834,10 @@ void security_permission_finish(void) {
 
     pending_count = 0;
 
-    struct Prompt *p, *ptmp;
+    struct Prompt *p = NULL, *ptmp = NULL;
     wl_list_for_each_safe(p, ptmp, &prompts, link) { prompt_free(p); }
 
-    struct Rule *r, *rtmp;
+    struct Rule *r = NULL, *rtmp = NULL;
     wl_list_for_each_safe(r, rtmp, &rules, link) {
         wl_list_remove(&r->link);
         free(r);

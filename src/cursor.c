@@ -140,7 +140,7 @@ static void interactive_apply(double cx, double cy) {
         v->saved_x = nx;
         v->saved_y = ny;
 
-        struct Window* child;
+        struct Window* child = NULL;
         wl_list_for_each(child, &wm.windows, link) {
             if (child->closed || !child->mapped || child->space_hidden)
                 continue;
@@ -232,13 +232,13 @@ static void check_constraint_region(void) {
     if (active_confine_requires_warp) {
         active_confine_requires_warp = false;
 
-        double sx, sy;
+        double sx = 0.0, sy = 0.0;
         if (surface_at(server.cursor->x, server.cursor->y, &sx, &sy)
                 == constraint->surface
             && !pixman_region32_contains_point(
                 &constraint->region, (int)floor(sx), (int)floor(sy), NULL
             )) {
-            int nboxes;
+            int nboxes = 0;
             pixman_box32_t* boxes =
                 pixman_region32_rectangles(&constraint->region, &nboxes);
 
@@ -301,7 +301,7 @@ static void warp_to_constraint_cursor_hint(void) {
     if (sh > 0 && sy > (double)sh) sy = (double)sh;
 
     struct Window* win = NULL;
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed) continue;
         if (window_wlr_surface(w) == active_constraint->surface) {
@@ -433,7 +433,7 @@ void cursor_constraints_finish(void) {
 
     wl_list_remove(&new_constraint_listener.link);
 
-    struct PointerConstraintTracker *t, *tmp;
+    struct PointerConstraintTracker *t = NULL, *tmp = NULL;
     wl_list_for_each_safe(t, tmp, &constraint_trackers, link) {
         wl_list_remove(&t->set_region.link);
         wl_list_remove(&t->destroy.link);
@@ -658,7 +658,7 @@ void cursor_refresh_focus(void) {
 static uint32_t current_keyboard_modifiers(void) {
     uint32_t mods = 0;
 
-    struct Keyboard* kb;
+    struct Keyboard* kb = NULL;
     wl_list_for_each(kb, &server.keyboards, link) {
         mods = wlr_keyboard_get_modifiers(kb->wlr_keyboard);
         if (mods != 0) break;
@@ -774,7 +774,7 @@ struct TouchPoint {
 static struct wl_list touch_points = {&touch_points, &touch_points};
 
 static struct TouchPoint* touch_point_find(int32_t touch_id) {
-    struct TouchPoint* tp;
+    struct TouchPoint* tp = NULL;
     wl_list_for_each(tp, &touch_points, link) {
         if (tp->touch_id == touch_id) return tp;
     }
@@ -868,12 +868,12 @@ void cursor_touch_cancel_all(void) {
         cursor_update_focus();
     }
 
-    struct wlr_seat_client* sc;
+    struct wlr_seat_client* sc = NULL;
     wl_list_for_each(sc, &server.seat->clients, link) {
         wlr_seat_touch_notify_cancel(server.seat, sc);
     }
 
-    struct TouchPoint *tp, *tmp;
+    struct TouchPoint *tp = NULL, *tmp = NULL;
     wl_list_for_each_safe(tp, tmp, &touch_points, link) {
         touch_point_free(tp);
     }
@@ -896,7 +896,7 @@ void cursor_handle_touch_down(struct wl_listener* l, void* data) {
     if (server.overview_active) {
         // The first finger owns the drag, and we ignore all others (for now).
         if (overview_touch_id == -1) {
-            double lx, ly;
+            double lx = 0.0, ly = 0.0;
             wlr_cursor_absolute_to_layout_coords(
                 server.cursor, &ev->touch->base, ev->x, ev->y, &lx, &ly
             );
@@ -912,7 +912,7 @@ void cursor_handle_touch_down(struct wl_listener* l, void* data) {
     server_notify_activity();
     cursor_wake();
 
-    double lx, ly;
+    double lx = 0.0, ly = 0.0;
     wlr_cursor_absolute_to_layout_coords(
         server.cursor, &ev->touch->base, ev->x, ev->y, &lx, &ly
     );
@@ -954,7 +954,7 @@ void cursor_handle_touch_motion(struct wl_listener* l, void* data) {
             return;
         }
 
-        double lx, ly;
+        double lx = 0.0, ly = 0.0;
         wlr_cursor_absolute_to_layout_coords(
             server.cursor, &ev->touch->base, ev->x, ev->y, &lx, &ly
         );
@@ -967,7 +967,7 @@ void cursor_handle_touch_motion(struct wl_listener* l, void* data) {
     struct TouchPoint* tp = touch_point_find(ev->touch_id);
     if (tp == NULL) return;
 
-    double lx, ly;
+    double lx = 0.0, ly = 0.0;
     wlr_cursor_absolute_to_layout_coords(
         server.cursor, &ev->touch->base, ev->x, ev->y, &lx, &ly
     );
@@ -1018,13 +1018,13 @@ void cursor_handle_motion(struct wl_listener* l, void* data) {
 
     if (!interactive.active && !server.overview_active && !server.locked
         && active_constraint != NULL) {
-        double sx, sy;
+        double sx = 0.0, sy = 0.0;
         struct wlr_surface* under =
             surface_at(server.cursor->x, server.cursor->y, &sx, &sy);
 
         if (under != active_constraint->surface) return;
 
-        double cxs, cys;
+        double cxs = 0.0, cys = 0.0;
         if (!wlr_region_confine(
                 &confine_region, sx, sy, sx + dx, sy + dy, &cxs, &cys
             ))
@@ -1062,20 +1062,20 @@ void cursor_handle_motion_absolute(struct wl_listener* l, void* data) {
 
     if (!interactive.active && !server.overview_active && !server.locked
         && active_constraint != NULL) {
-        double tx, ty;
+        double tx = 0.0, ty = 0.0;
         wlr_cursor_absolute_to_layout_coords(
             server.cursor, &ev->pointer->base, ev->x, ev->y, &tx, &ty
         );
 
         double dx = tx - server.cursor->x;
         double dy = ty - server.cursor->y;
-        double sx, sy;
+        double sx = 0.0, sy = 0.0;
         struct wlr_surface* under =
             surface_at(server.cursor->x, server.cursor->y, &sx, &sy);
 
         if (under != active_constraint->surface) return;
 
-        double cxs, cys;
+        double cxs = 0.0, cys = 0.0;
         if (!wlr_region_confine(
                 &confine_region, sx, sy, sx + dx, sy + dy, &cxs, &cys
             ))

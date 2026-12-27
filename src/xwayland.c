@@ -204,7 +204,7 @@ static void xwayland_primary_start(void) {
 }
 
 static void xwayland_primary_drain_events(void) {
-    xcb_generic_event_t* event;
+    xcb_generic_event_t* event = NULL;
     while ((event = xcb_poll_for_event(conn)) != NULL) {
         if (event->response_type == 0) {
             xcb_generic_error_t* err = (xcb_generic_error_t*)event;

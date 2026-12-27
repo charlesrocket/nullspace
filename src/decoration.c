@@ -182,7 +182,7 @@ static struct DecoPartSpec part_spec(enum DecoPart kind, size_t i) {
                 {
                     const int32_t n = DECO_X_DOTS;
                     const int32_t k = (int32_t)i - 1;
-                    int32_t a, b;
+                    int32_t a = 0, b = 0;
 
                     if (k < n) {
                         a = k;
@@ -312,7 +312,7 @@ static void deco_apply_visuals(struct Decoration* deco) {
 }
 
 void deco_refresh_colors(void) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->decoration != NULL) deco_apply_visuals(w->decoration);
     }
@@ -401,7 +401,7 @@ static int deco_anim_tick(void* data) {
     const uint64_t now = now_ms();
     bool more = false;
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         struct Decoration* d = w->decoration;
         if (d == NULL || !d->animating) continue;
@@ -1213,7 +1213,7 @@ void deco_raise(struct Window* window) {
 
 static bool
 deco_pick(double lx, double ly, struct Decoration** out, enum DecoPart* part) {
-    double nx, ny;
+    double nx = 0.0, ny = 0.0;
     struct wlr_scene_node* node =
         wlr_scene_node_at(&server.scene->tree.node, lx, ly, &nx, &ny);
 
@@ -1369,7 +1369,7 @@ _Static_assert(
 );
 
 _Static_assert(
-    (int)DECO_PART_TAB == DECO_BTN_COUNT,
+    DECO_PART_TAB == DECO_BTN_COUNT,
     "DECO_BTN_COUNT (header) should equal the number of buttons"
 );
 

@@ -21,7 +21,7 @@ static const float popup_shadow_color[4] = {
 static struct wl_list popups = {&popups, &popups};
 
 static struct Popup* popup_find(struct wlr_xdg_surface* base) {
-    struct Popup* it;
+    struct Popup* it = NULL;
     wl_list_for_each(it, &popups, link) {
         if (it->xdg_popup->base == base) { return it; }
     }

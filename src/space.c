@@ -45,7 +45,7 @@ static void handle_commit(struct wl_listener* l, void* data) {
 
     struct wlr_ext_workspace_v1_commit_event* ev = data;
 
-    struct wlr_ext_workspace_v1_request *req, *tmp;
+    struct wlr_ext_workspace_v1_request *req = NULL, *tmp = NULL;
     wl_list_for_each_safe(req, tmp, ev->requests, link) {
         switch (req->type) {
             case WLR_EXT_WORKSPACE_V1_REQUEST_ACTIVATE:
@@ -61,8 +61,6 @@ static void handle_commit(struct wl_listener* l, void* data) {
 
             case WLR_EXT_WORKSPACE_V1_REQUEST_DEACTIVATE:
                 // Nullspace always keeps exactly one active workspace
-                break;
-
             case WLR_EXT_WORKSPACE_V1_REQUEST_CREATE_WORKSPACE:
             case WLR_EXT_WORKSPACE_V1_REQUEST_ASSIGN:
             case WLR_EXT_WORKSPACE_V1_REQUEST_REMOVE:
@@ -129,7 +127,7 @@ bool ext_workspace_init(struct wl_display* display) {
         wlr_ext_workspace_handle_v1_set_coordinates(handle, &coord, 1);
     }
 
-    struct Output* out;
+    struct Output* out = NULL;
     wl_list_for_each(out, &server.outputs, link) {
         if (!out->removed && out->wlr_output != NULL) {
             wlr_ext_workspace_group_handle_v1_output_enter(

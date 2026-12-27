@@ -55,6 +55,7 @@ static bool no_input(struct wlr_scene_buffer* buf, double* sx, double* sy) {
     (void)buf;
     (void)sx;
     (void)sy;
+
     return false;
 }
 
@@ -82,7 +83,7 @@ static void copy_nodes(
     const double rs = sx < sy ? sx : sy;
     struct wlr_box b;
 
-    struct wlr_scene_node* node;
+    struct wlr_scene_node* node = NULL;
     wl_list_for_each(node, &src->children, link) {
         const int nx = x + node->x;
         const int ny = y + node->y;
@@ -425,7 +426,7 @@ void zoom_close(struct Window* w, bool shown) {
 
 // Tile zooms + animations.
 void zoom_resync(void) {
-    struct Zoom *zm, *tmp;
+    struct Zoom *zm = NULL, *tmp = NULL;
     wl_list_for_each_safe(zm, tmp, &zooms, link) {
         if (!zm->tile) continue;
 
@@ -446,6 +447,6 @@ void zoom_resync(void) {
 bool zoom_active(void) { return !wl_list_empty(&zooms); }
 
 void zoom_tick_all(int64_t now) {
-    struct Zoom *zm, *tmp;
+    struct Zoom *zm = NULL, *tmp = NULL;
     wl_list_for_each_safe(zm, tmp, &zooms, link) zoom_step(zm, now);
 }

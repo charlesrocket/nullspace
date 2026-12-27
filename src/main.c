@@ -48,7 +48,7 @@ static void headless_size(unsigned int* w, unsigned int* h) {
     *h = HEADLESS_HEIGHT;
 
     const char* s = getenv("NULLSPACE_HEADLESS_SIZE"); // "1920x1080"
-    unsigned int ww, hh;
+    unsigned int ww = 0, hh = 0;
     if (s != NULL && sscanf(s, "%ux%u", &ww, &hh) == 2 && ww > 0 && hh > 0) {
         *w = ww;
         *h = hh;
@@ -97,7 +97,7 @@ static void create_default_output(struct wlr_backend* backend, void* data) {
         wlr_wl_output_create(backend);
         *done = true;
     } else if (wlr_backend_is_headless(backend)) {
-        unsigned int w, h;
+        unsigned int w = 0, h = 0;
         headless_size(&w, &h);
         wlr_headless_add_output(backend, w, h);
         *done = true;
@@ -142,7 +142,7 @@ int main(int argc, char* argv[]) {
 
     const char* config_arg = NULL;
     bool dump_keys = false;
-    int opt;
+    int opt = 0;
 
     opterr = 0;
     while ((opt = getopt_long(argc, argv, "c:dv", long_opts, NULL)) != -1) {

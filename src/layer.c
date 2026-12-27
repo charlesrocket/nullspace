@@ -111,7 +111,7 @@ static struct wlr_box layer_bounds_for(struct LayerSurface* ls) {
     if (state->exclusive_zone == 0) {
         struct wlr_box box = full;
         for (int i = 3; i >= 0; i--) {
-            struct LayerSurface* it;
+            struct LayerSurface* it = NULL;
             wl_list_for_each(it, &wm.layer_surfaces, link) {
                 if (it->output != o || !it->mapped) continue;
                 if (it->layer_surface->current.layer != (uint32_t)i) continue;
@@ -126,7 +126,7 @@ static struct wlr_box layer_bounds_for(struct LayerSurface* ls) {
     bool reached = false;
 
     for (int i = 3; i >= 0 && !reached; i--) {
-        struct LayerSurface* it;
+        struct LayerSurface* it = NULL;
         wl_list_for_each(it, &wm.layer_surfaces, link) {
             if (it->layer_surface->current.layer != (uint32_t)i) continue;
             if (it->output != o || !it->mapped) continue;
@@ -153,7 +153,7 @@ static void update_output_usable_area(struct Output* o) {
     };
 
     for (int i = 3; i >= 0; i--) {
-        struct LayerSurface* ls;
+        struct LayerSurface* ls = NULL;
         wl_list_for_each(ls, &wm.layer_surfaces, link) {
             if (ls->output != o || !ls->mapped) continue;
             if (ls->layer_surface->current.layer != (uint32_t)i) continue;
@@ -355,7 +355,7 @@ struct LayerSurface* layer_surface_from_wlr_surface(struct wlr_surface* surface
 ) {
     if (surface == NULL) return NULL;
 
-    struct LayerSurface* ls;
+    struct LayerSurface* ls = NULL;
     wl_list_for_each(ls, &wm.layer_surfaces, link) {
         if (ls->layer_surface->surface == surface) return ls;
     }

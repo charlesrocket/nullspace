@@ -53,7 +53,7 @@ static const struct ext_background_effect_manager_v1_interface manager_impl;
 
 static struct wlr_scene_node*
 find_surface_node(struct wlr_scene_tree* root, struct wlr_surface* surface) {
-    struct wlr_scene_node* child;
+    struct wlr_scene_node* child = NULL;
     wl_list_for_each(child, &root->children, link) {
         if (child->type == WLR_SCENE_NODE_TREE) {
             struct wlr_scene_node* found =
@@ -82,7 +82,7 @@ static void handle_rect_destroy(struct wl_listener* l, void* data) {
 }
 
 static void clear_rects(struct BgEffectSurface* bg) {
-    struct BgEffectRect *r, *tmp;
+    struct BgEffectRect *r = NULL, *tmp = NULL;
     wl_list_for_each_safe(r, tmp, &bg->rects, link) {
         wlr_scene_node_destroy(&r->blur->node);
     }
@@ -354,7 +354,7 @@ static void manager_handle_get_background_effect(
 ) {
     struct wlr_surface* surface = wlr_surface_from_resource(surface_resource);
 
-    struct BgEffectSurface* it;
+    struct BgEffectSurface* it = NULL;
     wl_list_for_each(it, &bg_effect_surfaces, link) {
         if (it->surface == surface) {
             wl_resource_post_error(
@@ -433,7 +433,7 @@ static void manager_bind(
 bool background_effect_surface_registered(struct wlr_surface* surface) {
     if (surface == NULL) return false;
 
-    struct BgEffectSurface* bg;
+    struct BgEffectSurface* bg = NULL;
     wl_list_for_each(bg, &bg_effect_surfaces, link) {
         if (bg->surface == surface) return true;
     }
@@ -444,7 +444,7 @@ bool background_effect_surface_registered(struct wlr_surface* surface) {
 bool background_effect_surface_active(struct wlr_surface* surface) {
     if (surface == NULL) return false;
 
-    struct BgEffectSurface* bg;
+    struct BgEffectSurface* bg = NULL;
     wl_list_for_each(bg, &bg_effect_surfaces, link) {
         if (bg->surface == surface) return !wl_list_empty(&bg->rects);
     }

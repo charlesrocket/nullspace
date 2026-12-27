@@ -26,13 +26,13 @@ static void effective_gaps(
 void horizontal_tile(
     struct LayoutWindow* lw, size_t n, const struct LayoutParams* p
 ) {
-    int32_t go_h, go_v, gi_h, gi_v;
+    int32_t go_h = 0, go_v = 0, gi_h = 0, gi_v = 0;
     effective_gaps(p, n, &go_h, &go_v, &gi_h, &gi_v);
 
     int32_t count = (int32_t)n;
     int32_t nm = hmin(p->nmasters, count);
 
-    int32_t mw;
+    int32_t mw = 0;
     if (count > nm) {
         mw = nm ? (int32_t)((float)(p->width + gi_h) * p->mfact) : 0;
     } else {
@@ -67,13 +67,13 @@ void horizontal_tile(
 void horizontal_right_tile(
     struct LayoutWindow* lw, size_t n, const struct LayoutParams* p
 ) {
-    int32_t go_h, go_v, gi_h, gi_v;
+    int32_t go_h = 0, go_v = 0, gi_h = 0, gi_v = 0;
     effective_gaps(p, n, &go_h, &go_v, &gi_h, &gi_v);
 
     int32_t count = (int32_t)n;
     int32_t nm = hmin(p->nmasters, count);
 
-    int32_t mw;
+    int32_t mw = 0;
     if (count > nm) {
         mw = nm ? (int32_t)((float)(p->width + gi_h) * p->mfact) : 0;
     } else {
@@ -111,7 +111,7 @@ void horizontal_monocle(
     struct LayoutWindow* lw, size_t n, const struct LayoutParams* p
 ) {
     if (n == 0) { return; }
-    int32_t go_h, go_v, gi_h, gi_v;
+    int32_t go_h = 0, go_v = 0, gi_h = 0, gi_v = 0;
     effective_gaps(p, n, &go_h, &go_v, &gi_h, &gi_v);
 
     // Find which entry is focused (default to the first window).
@@ -173,7 +173,7 @@ void horizontal_monocle(
 void horizontal_grid(
     struct LayoutWindow* lw, size_t n, const struct LayoutParams* p
 ) {
-    int32_t go_h, go_v, gi_h, gi_v;
+    int32_t go_h = 0, go_v = 0, gi_h = 0, gi_v = 0;
     effective_gaps(p, n, &go_h, &go_v, &gi_h, &gi_v);
     int32_t count = (int32_t)n;
     if (count <= 0) { return; }
@@ -255,7 +255,7 @@ void horizontal_grid(
     }
 
     for (int32_t i = 0; i < count; i++) {
-        int32_t col_idx, row_idx, cy, ch;
+        int32_t col_idx = 0, row_idx = 0, cy = 0, ch = 0;
 
         if (i < first_group_count) {
             col_idx = i / base_rows;

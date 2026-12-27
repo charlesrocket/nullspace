@@ -70,7 +70,7 @@ bool output_set_enabled(struct wlr_output* wlr_output, bool on) {
 // (returns the number of outputs matched)
 int output_set_power(const char* name, int mode) {
     int matched = 0;
-    struct Output* o;
+    struct Output* o = NULL;
     wl_list_for_each(o, &server.outputs, link) {
         if (o->removed) continue;
         if (name != NULL && strcmp(o->wlr_output->name, name) != 0) continue;
@@ -106,7 +106,7 @@ static void output_update_geometry(struct Output* out) {
 
 static void output_reassign_windows(struct Output* dying) {
     struct Output* new_home = NULL;
-    struct Output* it;
+    struct Output* it = NULL;
     wl_list_for_each(it, &server.outputs, link) {
         if (it != dying && !it->removed) {
             new_home = it;
@@ -114,7 +114,7 @@ static void output_reassign_windows(struct Output* dying) {
         }
     }
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed || w->output != dying) continue;
 
@@ -263,7 +263,7 @@ void output_update_manager_config(void) {
 
     if (out_config == NULL) return;
 
-    struct Output* out;
+    struct Output* out = NULL;
     wl_list_for_each(out, &server.outputs, link) {
         if (out->removed || out->wlr_output == NULL) continue;
 
@@ -364,7 +364,7 @@ void output_create(struct wlr_output* wlr_output) {
     wl_list_insert(&server.outputs, &out->link);
 
     { // adopt windows created before any output existed
-        struct Window* w;
+        struct Window* w = NULL;
         wl_list_for_each(w, &wm.windows, link) {
             if (w->closed || w->output != NULL) continue;
             w->output = out;
@@ -398,7 +398,7 @@ void output_destroy(struct Output* out) {
     out->removed = true;
     output_reassign_windows(out);
 
-    struct LayerSurface *ls, *tmp_ls;
+    struct LayerSurface *ls = NULL, *tmp_ls = NULL;
     wl_list_for_each_safe(ls, tmp_ls, &wm.layer_surfaces, link) {
         if (ls->output == out) {
             ls->output = NULL;
@@ -445,7 +445,7 @@ void output_destroy(struct Output* out) {
 }
 
 struct Output* output_from_wlr_output(struct wlr_output* wlr_output) {
-    struct Output* out;
+    struct Output* out = NULL;
     wl_list_for_each(out, &server.outputs, link) {
         if (out->wlr_output == wlr_output) return out;
     }
@@ -454,7 +454,7 @@ struct Output* output_from_wlr_output(struct wlr_output* wlr_output) {
 }
 
 struct Output* output_primary(void) {
-    struct Output* out;
+    struct Output* out = NULL;
     wl_list_for_each(out, &server.outputs, link) {
         if (out->removed) continue;
         return out;

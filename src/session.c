@@ -51,7 +51,7 @@ static struct SessionLock* current_lock;
 static bool is_lock_surface(struct wlr_surface* surface) {
     if (surface == NULL || current_lock == NULL) return false;
 
-    struct LockSurface* ls;
+    struct LockSurface* ls = NULL;
     wl_list_for_each(ls, &current_lock->surfaces, link) {
         if (ls->surface->surface == surface) return true;
     }
@@ -85,7 +85,7 @@ static void ensure_keyboard_focus(void) {
 }
 
 static void configure_surface(struct LockSurface* ls) {
-    int w, h;
+    int w = 0, h = 0;
     wlr_output_effective_resolution(ls->surface->output, &w, &h);
     if (w <= 0 || h <= 0) return;
     if (ls->width == (uint32_t)w && ls->height == (uint32_t)h) return;
@@ -106,7 +106,7 @@ void session_lock_update_geometry(void) {
 
     if (current_lock == NULL) return;
 
-    struct LockSurface* ls;
+    struct LockSurface* ls = NULL;
     wl_list_for_each(ls, &current_lock->surfaces, link) {
         if (ls->tree == NULL) continue;
 
@@ -125,7 +125,7 @@ static void try_send_locked(void) {
     struct SessionLock* lock = current_lock;
     if (lock == NULL || lock->locked_sent) return;
 
-    struct Output* o;
+    struct Output* o = NULL;
     wl_list_for_each(o, &server.outputs, link) {
         if (o->removed || !o->wlr_output->enabled) continue;
         if (!o->lock_blanked) return;
@@ -224,7 +224,7 @@ static void release_lock(struct SessionLock* lock, bool unlock) {
 
     wlr_scene_node_destroy(&lock->tree->node);
 
-    struct LockSurface *ls, *tmp;
+    struct LockSurface *ls = NULL, *tmp = NULL;
     wl_list_for_each_safe(ls, tmp, &lock->surfaces, link) {
         wl_list_remove(&ls->destroy.link);
         wl_list_remove(&ls->link);
@@ -297,7 +297,7 @@ static void engage_lock(void) {
     session_lock_update_geometry();
     idle_update_inhibit();
 
-    struct Output* o;
+    struct Output* o = NULL;
     wl_list_for_each(o, &server.outputs, link) {
         o->lock_blanked = false;
         wlr_output_schedule_frame(o->wlr_output);
@@ -337,7 +337,7 @@ static void handle_new_lock(struct wl_listener* l, void* data) {
     current_lock = lock;
 
     if (already_locked) {
-        struct Output* o;
+        struct Output* o = NULL;
         wl_list_for_each(o, &server.outputs, link) o->lock_blanked = true;
     } else {
         engage_lock();

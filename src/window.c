@@ -160,7 +160,7 @@ void window_clamp_to_size_hints(
     if (w == NULL || width == NULL || height == NULL) return;
     if (w->closed || w->maximized || w->fullscreen) return;
 
-    int32_t min_w, min_h, max_w, max_h;
+    int32_t min_w = 0, min_h = 0, max_w = 0, max_h = 0;
     window_get_size_hints(w, &min_w, &min_h, &max_w, &max_h);
 
     if (min_w <= 0 && min_h <= 0 && max_w <= 0 && max_h <= 0) return;
@@ -356,7 +356,7 @@ struct Window*
 window_from_ext_handle(const struct wlr_ext_foreign_toplevel_handle_v1* h) {
     if (h == NULL) return NULL;
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!w->closed && w->foreign_handle == h) return w;
     }
@@ -418,7 +418,7 @@ bool window_is_modal(const struct Window* w) {
 struct Window* window_modal_target(struct Window* w) {
     for (int depth = 0; w != NULL && depth < 16; depth++) {
         struct Window* next = NULL;
-        struct Window* c;
+        struct Window* c = NULL;
         wl_list_for_each_reverse(c, &wm.windows, link) {
             if (c == w || c->closed || !c->mapped || c->minimized) continue;
             if (!window_is_modal(c) || window_parent(c) != w) continue;
@@ -543,7 +543,7 @@ void window_save_geometry(struct Window* w) {
     if (w == NULL || w->closed || w->fullscreen || w->space_hidden) return;
     if (layouts_is_tiled(wm.layout)) return;
 
-    int32_t x, y, ww, hh;
+    int32_t x = 0, y = 0, ww = 0, hh = 0;
     if (!window_logical_box(w, &x, &y, &ww, &hh)) return;
 
     w->snap_x = x;
@@ -712,7 +712,7 @@ static void window_apply_border_mix(struct Window* w) {
 }
 
 void window_refresh_border_colors(void) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!w->closed) window_apply_border_mix(w);
     }
@@ -894,7 +894,7 @@ void window_set_fullscreen(struct Window* window, bool fullscreen) {
     window->has_target = false;
     window_reparent(window, !layouts_is_tiled(wm.layout));
 
-    struct Window* child;
+    struct Window* child = NULL;
     wl_list_for_each(child, &wm.windows, link) {
         if (child->closed || !child->mapped || child == window) continue;
         if (window_parent(child) != window) continue;
@@ -1012,7 +1012,7 @@ static void wlr_handle_destroy(struct Window* window) {
 
     struct wlr_foreign_toplevel_handle_v1* handle = window->wlr_handle;
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed || w->wlr_handle == NULL) continue;
         if (w->last_foreign_parent != handle) continue;
@@ -1191,7 +1191,7 @@ static void window_sync_foreign_parent(struct Window* window) {
 static void window_eval_space_border(struct Window* w) {
     if (w == NULL || w->closed || w->border_rule_set) return;
 
-    bool on;
+    bool on = false;
     w->border_disabled = rules_space_border(w->space, &on) ? !on : false;
 }
 
@@ -1380,7 +1380,7 @@ static void window_handle_commit(struct wl_listener* l, void* data) {
     if (!window->initial_configure_sent) {
         window->initial_configure_sent = true;
 
-        int32_t min_w, min_h, max_w, max_h;
+        int32_t min_w = 0, min_h = 0, max_w = 0, max_h = 0;
         window_get_size_hints(window, &min_w, &min_h, &max_w, &max_h);
         if (min_w > 0 && min_h > 0)
             wlr_xdg_toplevel_set_size(window->xdg_toplevel, min_w, min_h);
@@ -1545,7 +1545,7 @@ static void window_handle_set_app_id(struct wl_listener* l, void* data) {
 
 struct Window* window_from_id(uint64_t id) {
     if (id == 0) return NULL;
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->id == id && !w->closed) return w;
     }
@@ -1620,7 +1620,7 @@ void window_set_borders_enabled(bool enabled) {
 
     border_set_width(target);
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) window_border_toggle_one(w);
 
     wl_list_for_each(w, &wm.windows, link) {
@@ -1777,7 +1777,7 @@ void window_destroy(struct Window* window) {
     if (window->xwayland_surface != NULL) window->xwayland_surface->data = NULL;
 #endif
 
-    struct Window* child;
+    struct Window* child = NULL;
     wl_list_for_each(child, &wm.windows, link) {
         if (child == window || child->closed || !child->mapped) continue;
 
@@ -1890,7 +1890,7 @@ void window_destroy(struct Window* window) {
 }
 
 struct Window* window_focused(void) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each_reverse(w, &wm.focus_stack, focus_link) {
         if (w->closed || !w->mapped || w->space_hidden) continue;
         return w;
@@ -2103,7 +2103,7 @@ void window_raise(struct Window* window) {
 void window_reparent(struct Window* window, bool to_float) {
     if (window->closed) return;
 
-    struct wlr_scene_tree* target;
+    struct wlr_scene_tree* target = NULL;
 
     if (window->fullscreen) {
         target = server.fullscreen_tree;
@@ -2219,7 +2219,7 @@ static void xw_handle_request_configure(struct wl_listener* l, void* data) {
     if (window->closed || window->xwayland_surface == NULL) return;
 
     const int32_t bw = window_border_width(window);
-    int32_t x, y, w, h;
+    int32_t x = 0, y = 0, w = 0, h = 0;
     if (window->has_target) {
         x = window->target_box.x + bw;
         y = window->target_box.y + bw;

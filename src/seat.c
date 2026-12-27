@@ -81,7 +81,7 @@ void seat_set_help_capture(bool on) {
     if (key_handler == next) return;
     key_handler = next;
 
-    struct Keyboard* kb;
+    struct Keyboard* kb = NULL;
     wl_list_for_each(kb, &server.keyboards, link) {
         kb->key.notify = key_handler;
     }
@@ -120,7 +120,7 @@ static void seat_update_capabilities(void) {
     uint32_t caps = WL_SEAT_CAPABILITY_POINTER;
     if (!wl_list_empty(&server.keyboards)) caps |= WL_SEAT_CAPABILITY_KEYBOARD;
 
-    struct DeviceEntry* e;
+    struct DeviceEntry* e = NULL;
     wl_list_for_each(e, &input_devices, link) {
         if (e->device->type == WLR_INPUT_DEVICE_TOUCH) {
             caps |= WL_SEAT_CAPABILITY_TOUCH;
@@ -145,7 +145,7 @@ static void device_entry_destroy(struct wl_listener* l, void* data) {
 void seat_foreach_input_device(
     void (*fn)(struct wlr_input_device*, void*), void* data
 ) {
-    struct DeviceEntry* e;
+    struct DeviceEntry* e = NULL;
     wl_list_for_each(e, &input_devices, link) { fn(e->device, data); }
 }
 
@@ -731,7 +731,7 @@ void seat_handle_new_input(struct wlr_input_device* device) {
 }
 
 void seat_update_decorations(const struct Window* focused) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed) continue;
         deco_update_active(w, w == focused); // no-op without a decoration
@@ -740,7 +740,7 @@ void seat_update_decorations(const struct Window* focused) {
 
 static struct Window* seat_window_for_surface(const struct wlr_surface* surface
 ) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!w->closed && window_wlr_surface(w) == surface) return w;
     }

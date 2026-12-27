@@ -1061,7 +1061,7 @@ void server_detach_listeners(void) {
 }
 
 void server_finish(void) {
-    struct Output *out, *tmp;
+    struct Output *out = NULL, *tmp = NULL;
     wl_list_for_each_safe(out, tmp, &server.outputs, link) output_destroy(out);
 
     deco_anim_finish();
@@ -1092,7 +1092,7 @@ static bool inhibitor_surface_visible(struct wlr_surface* surface) {
     if (server.locked) return false;
     struct wlr_surface* root = wlr_surface_get_root_surface(surface);
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed) continue;
         if (window_wlr_surface(w) == root) {
@@ -1121,7 +1121,7 @@ void idle_update_inhibit(void) {
     if (server.idle_notifier == NULL) return;
 
     bool inhibited = false;
-    struct Inhibitor* i;
+    struct Inhibitor* i = NULL;
     wl_list_for_each(i, &inhibitors, link) {
         if (inhibitor_surface_visible(i->inhibitor->surface)) {
             inhibited = true;
@@ -1192,7 +1192,7 @@ bool server_shortcuts_inhibited(void) {
     struct wlr_surface* focused = server.seat->keyboard_state.focused_surface;
     if (focused == NULL) return false;
 
-    struct ShortcutInhibitor* si;
+    struct ShortcutInhibitor* si = NULL;
     wl_list_for_each(si, &shortcuts_inhibitors, link) {
         if (si->wlr_inhibitor->active
             && si->wlr_inhibitor->surface == focused) {

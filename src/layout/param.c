@@ -42,7 +42,7 @@ static bool window_is_layoutable(const struct Window* w) {
 }
 
 static struct Window* layout_focused_window_for(struct Output* out) {
-    struct Window* window;
+    struct Window* window = NULL;
     wl_list_for_each_reverse(window, &wm.focus_stack, focus_link) {
         if (window->output != out) continue;
         if (window_is_layoutable(window)) return window;
@@ -55,12 +55,12 @@ static void layout_output(struct Output* output, LayoutCompute compute) {
     if (output->removed) return;
     if (output->wlr_output == NULL || !output->wlr_output->enabled) return;
 
-    int32_t ax, ay, aw, ah;
+    int32_t ax = 0, ay = 0, aw = 0, ah = 0;
     output_usable_area(output, &ax, &ay, &aw, &ah);
     if (aw <= 0 || ah <= 0) return;
 
     size_t n = 0;
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->output != output) continue;
         if (window_is_layoutable(w)) n++;
@@ -226,7 +226,7 @@ static size_t layouts_compute(
 void layout_apply(void) {
     if (server.overview_active) return;
 
-    struct Output* out;
+    struct Output* out = NULL;
     wl_list_for_each(out, &server.outputs, link) {
         if (out->removed) continue;
         layout_output(out, layouts_compute);

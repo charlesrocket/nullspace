@@ -81,7 +81,7 @@ seat_client_for_token(struct wlr_xdg_activation_token_v1* token) {
 
     struct wl_client* client = wl_resource_get_client(token->surface->resource);
 
-    struct wlr_seat_client* sc;
+    struct wlr_seat_client* sc = NULL;
     wl_list_for_each(sc, &server.seat->clients, link) {
         if (sc->client == client) return sc;
     }

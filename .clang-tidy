@@ -24,6 +24,8 @@ Checks: >
   -readability-implicit-bool-conversion,
   -readability-avoid-nested-conditional-operator,
   -readability-math-missing-parentheses,
+  -readability-isolate-declaration,
+  -readability-uppercase-literal-suffix,
   -readability-non-const-parameter
 
 HeaderFilterRegex: '\.\./(include|src)/'

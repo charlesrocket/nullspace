@@ -236,7 +236,7 @@ static int special_get(const char* name, char* b, size_t n) {
 
 static bool special_set(const char* name, const char* v) {
     if (strcmp(name, "mfact") == 0) {
-        float x;
+        float x = 0;
         if (!ns_parse_float(v, &x) || x <= 0.0f || x >= 1.0f) return false;
         wm.mfact = x;
         wm_mark_layout_dirty();
@@ -248,7 +248,7 @@ static bool special_set(const char* name, const char* v) {
         return wm_set_wallpaper_path(v);
     }
 
-    bool border_active;
+    bool border_active = false;
     if (border_color_key(name, &border_active)) {
         float tmp[4];
         if (!ns_parse_hex_color(v, tmp)) return false;
@@ -321,7 +321,7 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
             }
         case IPC_TYPE_FLOAT:
             {
-                float x;
+                float x = 0;
                 if (!ns_parse_float(v, &x)) {
                     snprintf(err, errlen, "expected float, got '%s'", v);
                     return false;
@@ -342,7 +342,7 @@ key_set(const struct CtlKey* k, const char* v, char* err, size_t errlen) {
             }
         case IPC_TYPE_BOOL:
             {
-                bool x;
+                bool x = false;
                 if (strcmp(v, "true") == 0)
                     x = true;
                 else if (strcmp(v, "false") == 0)
@@ -412,7 +412,7 @@ static void reply_done(struct wl_resource* res, uint32_t serial) {
 typedef void (*EmitFn)(struct wl_resource* res, void* data);
 
 static void broadcast(EmitFn fn, void* data) {
-    struct CtlClient* c;
+    struct CtlClient* c = NULL;
     wl_list_for_each(c, &ctl_clients, link) {
         fn(c->res, data);
         nullspace_controller_v1_send_done(c->res, 0);
@@ -425,7 +425,7 @@ static void reply_and_broadcast(
     fn(sender, data);
     nullspace_controller_v1_send_done(sender, serial);
 
-    struct CtlClient* c;
+    struct CtlClient* c = NULL;
     wl_list_for_each(c, &ctl_clients, link) {
         if (c->res == sender) continue;
         fn(c->res, data);
@@ -560,8 +560,8 @@ static int window_pid(const struct Window* w) {
     if (client == NULL) return 0;
 
     pid_t pid = 0;
-    uid_t uid;
-    gid_t gid;
+    uid_t uid = 0;
+    gid_t gid = 0;
     wl_client_get_credentials(client, &pid, &uid, &gid);
     return (int)pid;
 }
@@ -627,8 +627,8 @@ static void send_window_detail(
     nullspace_controller_v1_send_window_detail(
         res, (uint32_t)w->id, (int32_t)window_pid(w), ftl_id,
         w->app_id ? w->app_id : "", w->title ? w->title : "",
-        monitor ? monitor : "", (int32_t)w->space, (int32_t)w->x, (int32_t)w->y,
-        (int32_t)w->width, (int32_t)w->height, state, content_type_name(ct), fx
+        monitor ? monitor : "", (int32_t)w->space, w->x, w->y, w->width,
+        w->height, state, content_type_name(ct), fx
     );
 }
 
@@ -868,7 +868,7 @@ static void ctl_cycle_layout(
     (void)c;
 
     if (locked(res, serial)) return;
-    wm_set_layout((enum Layout)((wm.layout + 1) % ((int)LAYOUT_LAST + 1)));
+    wm_set_layout((enum Layout)((wm.layout + 1) % (LAYOUT_LAST + 1)));
     reply_and_broadcast(res, serial, bc_layout, NULL);
 }
 
@@ -880,7 +880,7 @@ static void ctl_set_layout(
 
     if (locked(res, serial)) return;
 
-    enum Layout l;
+    enum Layout l = config.default_layout;
     if (!ns_parse_layout_name(name, &l)) {
         send_error(
             res, serial, NULLSPACE_CONTROLLER_V1_STATUS_INVALID_VALUE, name
@@ -1054,7 +1054,7 @@ static void ctl_list_window_details(
     (void)c;
 
     struct Window* focused = window_focused();
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) if (!w->closed)
         send_window_detail(res, w, focused);
 
@@ -1075,7 +1075,7 @@ static void ctl_list_displays(
 ) {
     (void)c;
 
-    struct Output* o;
+    struct Output* o = NULL;
     wl_list_for_each(o, &server.outputs, link) {
         if (o->removed) continue;
 
@@ -1101,7 +1101,7 @@ static void
 ctl_list_layers(struct wl_client* c, struct wl_resource* res, uint32_t serial) {
     (void)c;
 
-    struct LayerSurface* ls;
+    struct LayerSurface* ls = NULL;
     wl_list_for_each(ls, &wm.layer_surfaces, link) {
         const struct wlr_layer_surface_v1* surf = ls->layer_surface;
         if (surf == NULL) continue;
@@ -1198,7 +1198,7 @@ void controller_destroy(struct Controller* c) {
 
     wl_global_destroy(c->global);
 
-    struct CtlClient *cl, *tmp;
+    struct CtlClient *cl = NULL, *tmp = NULL;
     wl_list_for_each_safe(cl, tmp, &ctl_clients, link) {
         wl_resource_set_user_data(cl->res, NULL);
         wl_list_remove(&cl->link);

@@ -223,7 +223,7 @@ static bool parse_bool(const char* key, const char* value, bool* out) {
 static bool parse_int_in_range(
     const char* key, const char* value, long min, long max, long* out
 ) {
-    long l;
+    long l = 0;
     if (ns_parse_int(value, &l) && l >= min && l <= max) {
         *out = l;
         return true;
@@ -558,7 +558,7 @@ add_bind(uint32_t mods, xkb_keysym_t key, enum Action action, char* arg) {
 // Modifies `mods_s` in place.
 static bool parse_mods(char* mods_s, uint32_t* out) {
     uint32_t mods = 0;
-    char *mcur = mods_s, *tok;
+    char *mcur = mods_s, *tok = NULL;
 
     while ((tok = strsep(&mcur, "|+")) != NULL) {
         tok = ns_trim(tok);
@@ -617,7 +617,7 @@ static bool parse_action(const char* s, enum Action* action, bool* needs_arg) {
         }
     }
 
-    int n;
+    int n = 0;
 
     if (strncmp(s, "space_", 6) == 0 && parse_space_index(s + 6, &n)) {
         *action = (enum Action)(ACTION_SPACE_0 + n);
@@ -652,7 +652,7 @@ static bool parse_bind_fields(char* line) {
     action_s = ns_trim(action_s);
     if (args) args = ns_trim(args);
 
-    uint32_t mods;
+    uint32_t mods = 0;
     if (!parse_mods(mods_s, &mods)) return false;
 
     xkb_keysym_t key = xkb_keysym_from_name(key_s, XKB_KEYSYM_CASE_INSENSITIVE);
@@ -661,8 +661,8 @@ static bool parse_bind_fields(char* line) {
         return false;
     }
 
-    enum Action action;
-    bool needs_arg;
+    enum Action action = ACTION_NONE;
+    bool needs_arg = false;
     if (!parse_action(action_s, &action, &needs_arg)) {
         log_warn("Bind: unknown action '%s'", action_s);
         return false;
@@ -789,7 +789,7 @@ parse_key(const char* key, const char* value, bool* seen_window_rule) {
 
     for (size_t i = 0; i < ARRAY_LEN(int_keys); i++) {
         if (strcmp(key, int_keys[i].key) != 0) continue;
-        long l;
+        long l = 0;
         if (parse_int_in_range(
                 key, value, int_keys[i].min, int_keys[i].max, &l
             ))
@@ -806,7 +806,7 @@ parse_key(const char* key, const char* value, bool* seen_window_rule) {
 
     for (size_t i = 0; i < ARRAY_LEN(float_keys); i++) {
         if (strcmp(key, float_keys[i].key) != 0) continue;
-        float f;
+        float f = 0;
         if (ns_parse_float(value, &f) && float_keys[i].validate(f, &f))
             *float_keys[i].field = f;
         else
@@ -816,7 +816,7 @@ parse_key(const char* key, const char* value, bool* seen_window_rule) {
     }
 
     if (strcmp(key, "default_layout") == 0) {
-        enum Layout layout;
+        enum Layout layout = LAYOUT_VERTICAL_TILE;
         if (ns_parse_layout_name(value, &layout))
             config.default_layout = layout;
         else
@@ -1154,7 +1154,7 @@ static void parse_config_file(FILE* f) {
 }
 
 static void load_user_config(const char* path) {
-    bool missing;
+    bool missing = false;
     FILE* f = open_config(path, &missing);
 
     if (f) {

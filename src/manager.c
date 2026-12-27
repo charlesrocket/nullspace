@@ -38,7 +38,7 @@ struct WindowManager wm;
 
 static void apply_space_rules(void) {
     for (int i = 0; i < SPACE_COUNT; i++) {
-        enum Layout l;
+        enum Layout l = config.default_layout;
         if (rules_space_layout(i, &l)) {
             wm.space_layouts[i] = l;
             wm.space_layout_locked[i] = true;
@@ -52,7 +52,7 @@ static void apply_space_rules(void) {
 }
 
 void wm_schedule_frames(void) {
-    struct Output* o;
+    struct Output* o = NULL;
     wl_list_for_each(o, &server.outputs, link) {
         if (!o->removed) wlr_output_schedule_frame(o->wlr_output);
     }
@@ -180,7 +180,7 @@ bool wm_tiles_collide(
     const struct AnimationBox* from, const struct AnimationBox* to,
     const struct Window* self
 ) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w == self || !is_peer(w)) continue;
 
@@ -211,7 +211,7 @@ static void jump(struct Window* w) {
 }
 
 static void resync_tiles(void) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!is_peer(w)) continue;
         w->anim.from = w->anim.current;
@@ -262,7 +262,7 @@ void wm_animation_tick_all(void) {
         resync_tiles();
     }
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed || !w->mapped) continue;
         window_border_fade_step(w, now);
@@ -318,7 +318,7 @@ struct Window* wm_focus_stack_top(void) {
 }
 
 struct Window* wm_focus_stack_top_except(struct Window* skip) {
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each_reverse(w, &wm.focus_stack, focus_link) {
         if (w == skip || w->closed || !w->mapped || w->space_hidden) continue;
         return w;
@@ -360,7 +360,7 @@ static void set_layout_impl(enum Layout layout) {
     wm.layout = layout;
 
     // Reparent windows to the correct scene tree.
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed || w->space_hidden) continue;
 
@@ -453,7 +453,7 @@ void wm_switch_space_on(struct Output* out, int space) {
 
     const int32_t dir = (space > out->current_space) ? +1 : -1;
 
-    struct Window* window;
+    struct Window* window = NULL;
     wl_list_for_each(window, &wm.windows, link) {
         if (window->closed || !window->mapped) continue;
         if (window->output != out) continue;
@@ -493,7 +493,7 @@ void wm_switch_space_on(struct Output* out, int space) {
     ext_workspace_update_states();
 
     struct Window* top = NULL;
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each_reverse(w, &wm.focus_stack, focus_link) {
         if (w->closed || !w->mapped || w->space_hidden) continue;
         if (w->output != out) continue;
@@ -519,7 +519,7 @@ void wm_minimize_window(struct Window* window) {
     if (!window->mapped) return;
     if (window->minimized) return;
 
-    struct Window* w;
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (w->closed || !w->mapped || w->minimized || w->space_hidden)
             continue;
