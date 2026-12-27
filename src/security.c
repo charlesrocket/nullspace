@@ -399,9 +399,11 @@ static void copy_sanitized(char* dst, size_t dstlen, const char* src) {
         }
 
         unsigned char c = *p;
-        dst[i++] = (c < 0x20 || c == 0x7f || c == '<' || c == '>' || c == '&')
-                     ? '?'
-                     : (char)c;
+        dst[i++] =
+            (char)((c < 0x20 || c == 0x7f || c == '<' || c == '>' || c == '&')
+                       ? '?'
+                       : (char)c);
+
         src++;
     }
 
