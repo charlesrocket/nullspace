@@ -15,9 +15,7 @@
 #include <unistd.h>
 #include <wayland-client-core.h>
 #include <wayland-client-protocol.h>
-#include <wayland-util.h>
 #include <wlr-output-power-management-unstable-v1-client-protocol.h>
-#include <xkbcommon/xkbcommon.h>
 
 struct Nctl {
     struct wl_display* display;
@@ -47,9 +45,14 @@ struct LayoutEntry {
     const char* desc;
 };
 
+struct Flag {
+    uint32_t bit;
+    const char* name;
+};
+
 #define DPMS_MAX_OUTPUTS 32
 
-enum DpmsMode { DPMS_OFF, DPMS_ON, DPMS_TOGGLE };
+enum DpmsMode { DPMS_ON, DPMS_OFF, DPMS_TOGGLE };
 
 struct DpmsOut {
     struct wl_output* wl_output;
@@ -57,7 +60,7 @@ struct DpmsOut {
 
     char* name;
     uint32_t mode;
-    bool mode_known, failed;
+    bool mode_known, requested, failed;
 };
 
 struct DpmsCtx {
@@ -115,47 +118,31 @@ static struct Style style_for(int fd) {
     return (struct Style){"", "", ""};
 }
 
-static void put_col(const char* s, size_t w) {
-    size_t n = strlen(s);
-    fputs(s, stdout);
-    for (; n < w; n++) putchar(' ');
-    putchar(' ');
-}
-
 static void put_heading(const struct Style* st, const char* title) {
-    fputs(st->head, stdout);
-    fputs(title, stdout);
-    fputs(st->reset, stdout);
-    fputs("\n\n", stdout);
+    (void)printf("%s%s%s\n\n", st->head, title, st->reset);
 }
 
 static FILE* reply_stream(struct Nctl* n) {
-    if (n->out != NULL) return n->out;
-
-    n->out = open_memstream(&n->out_buf, &n->out_len);
     if (n->out == NULL) {
-        n->out = stdout;
-        n->out_buf = NULL;
-        n->out_len = 0;
+        n->out = open_memstream(&n->out_buf, &n->out_len);
+        if (n->out == NULL) err(EXIT_FAILURE, "open_memstream");
     }
 
     return n->out;
 }
 
-static void reply_finish(struct Nctl* n, bool flush) {
+static void reply_finish(struct Nctl* n, bool print) {
     if (n->out == NULL) return;
-    if (n->out != stdout) {
-        if (fflush(n->out) != 0 || ferror(n->out)) {
-            warnx("reply buffer flush failed");
-        }
 
-        if (fclose(n->out) != 0) warnx("reply buffer close failed");
-
-        if (flush && n->out_len > 0) fwrite(n->out_buf, 1, n->out_len, stdout);
-
-        free(n->out_buf);
+    const bool write_failed = ferror(n->out) != 0;
+    if (fclose(n->out) != 0 || write_failed) {
+        warnx("reply buffering failed");
+        n->got_error = true;
+    } else if (print) {
+        (void)fwrite(n->out_buf, 1, n->out_len, stdout);
     }
 
+    free(n->out_buf);
     n->out = NULL;
     n->out_buf = NULL;
     n->out_len = 0;
@@ -170,9 +157,9 @@ static void ctl_config_value(
     struct Nctl* n = data;
     FILE* f = reply_stream(n);
     if (n->print_key)
-        fprintf(f, "%s = %s\n", key, value);
+        (void)fprintf(f, "%s = %s\n", key, value);
     else
-        fprintf(f, "%s\n", value);
+        (void)fprintf(f, "%s\n", value);
 }
 
 static void ctl_config_key(
@@ -191,6 +178,7 @@ static void ctl_config_key(
         case NULLSPACE_CONTROLLER_V1_KEY_TYPE_BOOL: tn = "bool"; break;
         case NULLSPACE_CONTROLLER_V1_KEY_TYPE_STRING: tn = "string"; break;
         case NULLSPACE_CONTROLLER_V1_KEY_TYPE_SPECIAL: tn = "special"; break;
+        default: break;
     }
 
     const char* an = "?";
@@ -200,21 +188,12 @@ static void ctl_config_key(
         case NULLSPACE_CONTROLLER_V1_ACCESS_READ_WRITE:
             an = "read_write";
             break;
+        default: break;
     }
 
-    fputs("  ", f);
-    fputs(key, f);
-    for (size_t i = strlen(key); i < 28; i++) fputc(' ', f);
-    fputc(' ', f);
-    fputs(tn, f);
-    for (size_t i = strlen(tn); i < 8; i++) fputc(' ', f);
-    fputc(' ', f);
-    fputs(an, f);
-    for (size_t i = strlen(an); i < 11; i++) fputc(' ', f);
-    fputc(' ', f);
-
-    if (range && *range) fprintf(f, "[%s] ", range);
-    fprintf(f, "%s\n", desc ? desc : "");
+    (void)fprintf(f, "  %-28s %-8s %-11s ", key, tn, an);
+    if (range && *range) (void)fprintf(f, "[%s] ", range);
+    (void)fprintf(f, "%s\n", desc ? desc : "");
 }
 
 static void ctl_space_info(
@@ -223,7 +202,7 @@ static void ctl_space_info(
 ) {
     (void)c;
     struct Nctl* n = data;
-    fprintf(
+    (void)fprintf(
         reply_stream(n), "  space %u: windows=%u urgent=%s active=%s\n", index,
         count, urgent ? "yes" : "no", active ? "yes" : "no"
     );
@@ -236,11 +215,10 @@ static void ctl_layout_info(
     (void)c;
 
     struct Nctl* n = data;
-    FILE* f = reply_stream(n);
-    fputs("  ", f);
-    fputs(name, f);
-    for (size_t i = strlen(name); i < 10; i++) fputc(' ', f);
-    fprintf(f, "%s%s\n", desc ? desc : "", active ? "  [active]" : "");
+    (void)fprintf(
+        reply_stream(n), "  %-10s%s%s\n", name, desc ? desc : "",
+        active ? "  [active]" : ""
+    );
 }
 
 static void
@@ -248,7 +226,7 @@ ctl_window_removed(void* data, struct nullspace_controller_v1* c, uint32_t id) {
     (void)c;
 
     struct Nctl* n = data;
-    fprintf(reply_stream(n), "  removed: %u\n", id);
+    (void)fprintf(reply_stream(n), "  removed: %u\n", id);
 }
 
 static void ctl_device_info(
@@ -258,11 +236,40 @@ static void ctl_device_info(
     (void)c;
 
     struct Nctl* n = data;
-    fprintf(
+    (void)fprintf(
         reply_stream(n), "  DEVICE %-12s name \"%s\"\n", type ? type : "?",
         name ? name : ""
     );
 }
+
+static void put_flags(
+    FILE* f, const char* label, uint32_t bits, const struct Flag* flags,
+    size_t len
+) {
+    (void)fprintf(f, "  %s:", label);
+    for (size_t i = 0; i < len; i++)
+        if (bits & flags[i].bit) (void)fprintf(f, " %s", flags[i].name);
+
+    (void)fputc('\n', f);
+}
+
+static const struct Flag window_states[] = {
+    {    NULLSPACE_CONTROLLER_V1_WINDOW_STATE_MAPPED,     "mapped"},
+    {   NULLSPACE_CONTROLLER_V1_WINDOW_STATE_FOCUSED,    "focused"},
+    {NULLSPACE_CONTROLLER_V1_WINDOW_STATE_FULLSCREEN, "fullscreen"},
+    { NULLSPACE_CONTROLLER_V1_WINDOW_STATE_MAXIMIZED,  "maximized"},
+    { NULLSPACE_CONTROLLER_V1_WINDOW_STATE_MINIMIZED,  "minimized"},
+    {  NULLSPACE_CONTROLLER_V1_WINDOW_STATE_FLOATING,   "floating"},
+    {  NULLSPACE_CONTROLLER_V1_WINDOW_STATE_XWAYLAND,   "xwayland"},
+};
+
+static const struct Flag window_effects[] = {
+    {  NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_BLUR_RULE,   "blur_rule"},
+    {NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_EXT_SURFACE, "ext_surface"},
+    {   NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_EXT_BLUR,    "ext_blur"},
+    {       NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_BLUR,        "blur"},
+    {     NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_SHADOW,      "shadow"},
+};
 
 static void ctl_window_detail(
     void* data, struct nullspace_controller_v1* c, uint32_t id, int32_t pid,
@@ -274,48 +281,22 @@ static void ctl_window_detail(
     struct Nctl* n = data;
     FILE* f = reply_stream(n);
 
-    fprintf(f, "CLIENT %u pid %d", id, pid);
-    if (ftl_id && *ftl_id) fprintf(f, " ftl \"%s\"", ftl_id);
+    (void)fprintf(f, "CLIENT %u pid %d", id, pid);
+    if (ftl_id && *ftl_id) (void)fprintf(f, " ftl \"%s\"", ftl_id);
 
-    fprintf(
+    (void)fprintf(
         f, " appid \"%s\" title \"%s\" monitor \"%s\"\n", app_id ? app_id : "",
         title ? title : "", monitor ? monitor : ""
     );
 
-    fprintf(f, "  space %d x %d y %d width %d height %d\n", space, x, y, w, h);
-
-    fputs("  state:", f);
-    if (state & NULLSPACE_CONTROLLER_V1_WINDOW_STATE_MAPPED)
-        fputs(" mapped", f);
-    if (state & NULLSPACE_CONTROLLER_V1_WINDOW_STATE_FOCUSED)
-        fputs(" focused", f);
-    if (state & NULLSPACE_CONTROLLER_V1_WINDOW_STATE_FULLSCREEN)
-        fputs(" fullscreen", f);
-    if (state & NULLSPACE_CONTROLLER_V1_WINDOW_STATE_MAXIMIZED)
-        fputs(" maximized", f);
-    if (state & NULLSPACE_CONTROLLER_V1_WINDOW_STATE_MINIMIZED)
-        fputs(" minimized", f);
-    if (state & NULLSPACE_CONTROLLER_V1_WINDOW_STATE_FLOATING)
-        fputs(" floating", f);
-    if (state & NULLSPACE_CONTROLLER_V1_WINDOW_STATE_XWAYLAND)
-        fputs(" xwayland", f);
-
-    fputc('\n', f);
-    fprintf(f, "  content_type %s\n", content_type ? content_type : "none");
-
-    fputs("  effects:", f);
-    if (effect_state & NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_BLUR_RULE)
-        fputs(" blur_rule", f);
-    if (effect_state & NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_EXT_SURFACE)
-        fputs(" ext_surface", f);
-    if (effect_state & NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_EXT_BLUR)
-        fputs(" ext_blur", f);
-    if (effect_state & NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_BLUR)
-        fputs(" blur", f);
-    if (effect_state & NULLSPACE_CONTROLLER_V1_WINDOW_FX_STATE_SHADOW)
-        fputs(" shadow", f);
-
-    fputc('\n', f);
+    (void
+    )fprintf(f, "  space %d x %d y %d width %d height %d\n", space, x, y, w, h);
+    put_flags(f, "state", state, window_states, nitems(window_states));
+    (void
+    )fprintf(f, "  content_type %s\n", content_type ? content_type : "none");
+    put_flags(
+        f, "effects", effect_state, window_effects, nitems(window_effects)
+    );
 }
 
 static void ctl_display_info(
@@ -330,20 +311,20 @@ static void ctl_display_info(
     struct Nctl* n = data;
     FILE* f = reply_stream(n);
 
-    fprintf(
+    (void)fprintf(
         f, "DISPLAY \"%s\" make \"%s\" model \"%s\" serial \"%s\"\n",
         name ? name : "", make ? make : "", model ? model : "",
         serial ? serial : ""
     );
 
-    fprintf(f, "  x %d y %d width %d height %d\n", x, y, w, h);
-    fprintf(
+    (void)fprintf(f, "  x %d y %d width %d height %d\n", x, y, w, h);
+    (void)fprintf(
         f, "  phys_width %d phys_height %d scale %s refresh %d\n", pw, ph,
         scale ? scale : "1", refresh
     );
 
-    fprintf(f, "  enabled %u space %d\n", enabled, space);
-    fprintf(
+    (void)fprintf(f, "  enabled %u space %d\n", enabled, space);
+    (void)fprintf(
         f, "  area_x %d area_y %d area_width %d area_height %d\n", ax, ay, aw,
         ah
     );
@@ -359,13 +340,13 @@ static void ctl_layer_info(
     struct Nctl* n = data;
     FILE* f = reply_stream(n);
 
-    fprintf(
+    (void)fprintf(
         f, "LAYER \"%s\" layer %s output \"%s\" mapped %u\n", ns ? ns : "",
         layer ? layer : "?", output ? output : "", mapped
     );
 
-    fprintf(f, "  x %d y %d width %u height %u\n", x, y, w, h);
-    fprintf(
+    (void)fprintf(f, "  x %d y %d width %u height %u\n", x, y, w, h);
+    (void)fprintf(
         f, "  exclusive_zone %d keyboard %s\n", exclusive,
         keyboard ? keyboard : "?"
     );
@@ -383,9 +364,8 @@ static const char* status_name(uint32_t code) {
         case NULLSPACE_CONTROLLER_V1_STATUS_NO_SUCH_WINDOW:
             return "no_such_window";
         case NULLSPACE_CONTROLLER_V1_STATUS_NO_FOCUS: return "no_focus";
+        default: return "(unknown)";
     }
-
-    return "(unknown)";
 }
 
 static void ctl_error(
@@ -402,11 +382,7 @@ static void ctl_error(
     }
 
     reply_finish(n, false);
-    fprintf(
-        stderr, "nctl: %s: %s\n", status_name(code),
-        message ? message : "(no detail)"
-    );
-
+    warnx("%s: %s", status_name(code), message ? message : "(no detail)");
     n->got_error = true;
 }
 
@@ -415,16 +391,13 @@ ctl_done(void* data, struct nullspace_controller_v1* c, uint32_t serial) {
     (void)c;
 
     struct Nctl* n = data;
+    const bool ours = n->our_serial != 0 && serial == n->our_serial;
 
-    if (n->our_serial != 0 && serial == n->our_serial) {
-        reply_finish(n, !n->quiet);
-        n->got_done = true;
-    } else if (serial == 0) {
-        reply_finish(n, false); // unsolicited broadcast (discard)
-    } else {
-        warnx("done with unexpected serial %u", serial);
-        reply_finish(n, false);
-    }
+    // serial 0 is an unsolicited broadcast (discard)
+    if (!ours && serial != 0) warnx("done with unexpected serial %u", serial);
+
+    reply_finish(n, ours && !n->quiet);
+    if (ours) n->got_done = true;
 }
 
 static const struct nullspace_controller_v1_listener ctl_listener = {
@@ -452,7 +425,7 @@ static void display_failed(struct wl_display* d) {
             iface ? iface->name : "(unknown)", id
         );
     } else if (e != 0) {
-        warnx("compositor connection lost: %s", strerror(e));
+        warnc(e, "compositor connection lost");
     } else {
         warnx("compositor connection lost");
     }
@@ -493,6 +466,7 @@ static void reg_global(
     nullspace_controller_v1_add_listener(n->controller, &ctl_listener, n);
 }
 
+// Shared by both registry listeners.
 static void
 reg_global_remove(void* data, struct wl_registry* reg, uint32_t name) {
     (void)data;
@@ -529,7 +503,7 @@ static bool ctl_connect(struct Nctl* n) {
 }
 
 static bool parse_uint(const char* what, const char* s, uint32_t* out) {
-    long v;
+    long v = 0;
     if (ns_parse_int(s, &v) && v >= 0 && (unsigned long)v <= UINT32_MAX) {
         *out = (uint32_t)v;
         return true;
@@ -582,7 +556,10 @@ static void dpms_wl_name(void* data, struct wl_output* o, const char* name) {
     if (name == NULL) return;
 
     char* dup = strdup(name);
-    if (dup == NULL) return;
+    if (dup == NULL) {
+        warn("strdup");
+        return;
+    }
 
     free(out->name);
     out->name = dup;
@@ -657,16 +634,9 @@ static void dpms_reg_global(
     }
 }
 
-static void
-dpms_reg_remove(void* data, struct wl_registry* reg, uint32_t name) {
-    (void)data;
-    (void)reg;
-    (void)name;
-}
-
 static const struct wl_registry_listener dpms_registry_listener = {
     .global = dpms_reg_global,
-    .global_remove = dpms_reg_remove,
+    .global_remove = reg_global_remove,
 };
 
 static void dpms_ctx_cleanup(struct DpmsCtx* ctx) {
@@ -683,6 +653,10 @@ static void dpms_ctx_cleanup(struct DpmsCtx* ctx) {
 
     if (ctx->registry != NULL) wl_registry_destroy(ctx->registry);
     if (ctx->display != NULL) wl_display_disconnect(ctx->display);
+}
+
+static const char* dpms_label(const struct DpmsOut* out) {
+    return out->name ? out->name : "(unnamed)";
 }
 
 static bool
@@ -720,10 +694,9 @@ dpms_run(struct DpmsCtx* ctx, const char* target, enum DpmsMode want) {
     bool any_hit = false, ok = true;
     for (uint32_t i = 0; i < ctx->n_outputs; i++) {
         struct DpmsOut* out = &ctx->outputs[i];
-        const char* label = out->name ? out->name : "(unnamed)";
 
         if (target != NULL) {
-            long idx;
+            long idx = 0;
             const bool matches =
                 (out->name != NULL && strcmp(out->name, target) == 0)
                 || (ns_parse_int(target, &idx) && idx == (long)i);
@@ -736,17 +709,20 @@ dpms_run(struct DpmsCtx* ctx, const char* target, enum DpmsMode want) {
             warnx(
                 "output '%s': power control unavailable (unsupported/held by "
                 "another client/gone)",
-                label
+                dpms_label(out)
             );
 
             ok = false;
             continue;
         }
 
-        uint32_t m;
+        uint32_t m = 0;
         if (want == DPMS_TOGGLE) {
             if (!out->mode_known) {
-                warnx("output '%s': cannot toggle, state unknown", label);
+                warnx(
+                    "output '%s': cannot toggle, state unknown", dpms_label(out)
+                );
+
                 ok = false;
                 continue;
             }
@@ -760,6 +736,7 @@ dpms_run(struct DpmsCtx* ctx, const char* target, enum DpmsMode want) {
         }
 
         zwlr_output_power_v1_set_mode(out->power, m);
+        out->requested = true;
     }
 
     if (target != NULL && !any_hit) {
@@ -767,23 +744,37 @@ dpms_run(struct DpmsCtx* ctx, const char* target, enum DpmsMode want) {
         return false;
     }
 
-    return sync_display(ctx->display) && ok;
+    if (!sync_display(ctx->display)) return false;
+
+    // set_mode can be refused
+    for (uint32_t i = 0; i < ctx->n_outputs; i++) {
+        const struct DpmsOut* out = &ctx->outputs[i];
+        if (out->requested && out->failed) {
+            warnx("output '%s': mode change failed", dpms_label(out));
+            ok = false;
+        }
+    }
+
+    return ok;
 }
 
 static bool cmd_dpms(struct Nctl* n, char* const* a) {
     (void)n;
 
-    enum DpmsMode want;
-    if (strcmp(a[0], "on") == 0)
-        want = DPMS_ON;
-    else if (strcmp(a[0], "off") == 0)
-        want = DPMS_OFF;
-    else if (strcmp(a[0], "toggle") == 0)
-        want = DPMS_TOGGLE;
-    else {
+    static const char* const modes[] = {
+        [DPMS_OFF] = "off",
+        [DPMS_ON] = "on",
+        [DPMS_TOGGLE] = "toggle",
+    };
+
+    size_t i = 0;
+    while (i < nitems(modes) && strcmp(a[0], modes[i]) != 0) i++;
+    if (i == nitems(modes)) {
         warnx("dpms: expected on|off|toggle, got '%s'", a[0]);
         return false;
     }
+
+    const enum DpmsMode want = (enum DpmsMode)i;
 
     const char* target = (a[1] != NULL && a[1][0] != '\0') ? a[1] : NULL;
 
@@ -813,7 +804,7 @@ static bool cmd_dpms(struct Nctl* n, char* const* a) {
     }
 #define CMD_UINT(fn, what, req)                                                \
     static bool fn(struct Nctl* n, char* const* a) {                           \
-        uint32_t x;                                                            \
+        uint32_t x = 0;                                                        \
         if (!parse_uint(what, a[0], &x)) return false;                         \
         n->our_serial = n->next_serial++;                                      \
         req(n->controller, n->our_serial, x);                                  \
@@ -844,7 +835,7 @@ static bool cmd_ping(struct Nctl* n, char* const* a) {
     (void)n;
     (void)a;
 
-    puts("pong");
+    (void)puts("pong");
     return true;
 }
 
@@ -864,13 +855,8 @@ static bool cmd_set(struct Nctl* n, char* const* a) {
     }
 
     if (strcmp(a[0], "current_space") == 0) {
-        uint32_t x;
-        if (!parse_uint("space", a[1], &x)) return false;
-
         n->quiet = true;
-        n->our_serial = n->next_serial++;
-        nullspace_controller_v1_switch_space(n->controller, n->our_serial, x);
-        return true;
+        return cmd_switch_space(n, a + 1);
     }
 
     n->print_key = true;
@@ -896,7 +882,7 @@ static const struct {
 
 static bool cmd_inspect(struct Nctl* n, char* const* a) {
     if (strcmp(a[0], "space") == 0) {
-        uint32_t x;
+        uint32_t x = 0;
         if (a[1] == NULL) {
             warnx("usage: nctl inspect space <n>");
             return false;
@@ -954,26 +940,19 @@ static const struct Cmd COMMANDS[] = {
 
 static void list_commands(const struct Style* st) {
     put_heading(st, "COMMANDS");
-    for (size_t i = 0; i < nitems(COMMANDS); i++) {
-        fputs("  ", stdout);
-        put_col(COMMANDS[i].usage, 31);
-        fputs(COMMANDS[i].desc, stdout);
-        putchar('\n');
-    }
+    for (size_t i = 0; i < nitems(COMMANDS); i++)
+        (void)printf("  %-31s %s\n", COMMANDS[i].usage, COMMANDS[i].desc);
 
-    putchar('\n');
+    (void)putchar('\n');
 }
 
 static void list_layouts(const struct Style* st) {
     put_heading(st, "LAYOUTS");
-    for (size_t i = 0; i < nitems(layout_table); i++) {
-        fputs("  ", stdout);
-        put_col(layout_table[i].name, 10);
-        fputs(layout_table[i].desc, stdout);
-        putchar('\n');
-    }
+    for (size_t i = 0; i < nitems(layout_table); i++)
+        (void
+        )printf("  %-10s %s\n", layout_table[i].name, layout_table[i].desc);
 
-    putchar('\n');
+    (void)putchar('\n');
 }
 
 static void list_keys(
@@ -984,7 +963,8 @@ static void list_keys(
     put_heading(st, title);
     for (size_t i = 0; i < nitems(nctl_keys); i++) {
         const struct IpcKeyMeta* k = &nctl_keys[i];
-        if ((k->access & want) == 0) continue;
+        if (((unsigned)k->access & (unsigned)want) == 0) continue;
+
         size_t n = strlen(k->name);
         if (n > name_w) name_w = n;
         if (show_range) {
@@ -995,25 +975,16 @@ static void list_keys(
 
     for (size_t i = 0; i < nitems(nctl_keys); i++) {
         const struct IpcKeyMeta* k = &nctl_keys[i];
-        if ((k->access & want) == 0) continue;
+        if (((unsigned)k->access & (unsigned)want) == 0) continue;
 
-        fputs("  ", stdout);
-        put_col(k->name, name_w);
-        putchar(' ');
-
-        if (show_range && k->range != NULL) {
-            put_col(k->desc, desc_w);
-            fputs("[", stdout);
-            fputs(k->range, stdout);
-            fputs("]", stdout);
-        } else {
-            fputs(k->desc, stdout);
-        }
-
-        putchar('\n');
+        (void)printf("  %-*s  ", (int)name_w, k->name);
+        if (show_range && k->range != NULL)
+            (void)printf("%-*s [%s]\n", (int)desc_w, k->desc, k->range);
+        else
+            (void)puts(k->desc);
     }
 
-    putchar('\n');
+    (void)putchar('\n');
 }
 
 static bool cmd_list(struct Nctl* n, char* const* a) {
@@ -1050,20 +1021,16 @@ static bool cmd_list(struct Nctl* n, char* const* a) {
 
 static void usage(FILE* out) {
     const struct Style style = style_for(fileno(out));
-    fputs(style.bold, out);
-    fputs("nctl", out);
-    fputs(style.reset, out);
-    fputs(" v", out);
-    fputs(VERSION, out);
-    fputs(
-        "\n"
+    (void)fprintf(
+        out,
+        "%snctl%s v%s\n"
         "┌─────────┐\n"
         "│NULLSPACE│\n"
         "└─────────┘\n"
         "-  -  -\n"
         "A command line interface for Nullspace compositor.\n"
         "List all available commands with `nctl list`.\n",
-        out
+        style.bold, style.reset, VERSION
     );
 }
 
@@ -1071,7 +1038,7 @@ static const struct Cmd* find_cmd(const char* name) {
     const size_t len = strlen(name);
     for (size_t i = 0; i < nitems(COMMANDS); i++) {
         const char* u = COMMANDS[i].usage;
-        if (strncmp(u, name, len) == 0 && (u[len] == '\0' || u[len] == ' '))
+        if (strcspn(u, " ") == len && strncmp(u, name, len) == 0)
             return &COMMANDS[i];
     }
 
@@ -1079,11 +1046,7 @@ static const struct Cmd* find_cmd(const char* name) {
 }
 
 static bool wait_for_reply(struct Nctl* n) {
-    if (wl_display_roundtrip(n->display) < 0) {
-        display_failed(n->display);
-        return false;
-    }
-
+    if (!sync_display(n->display)) return false;
     if (n->got_error) return false;
 
     if (!n->got_done) {
@@ -1108,38 +1071,38 @@ static bool run(struct Nctl* n, int argc, char* const* argv) {
 
     if (c->offline) return c->run(n, argv + 1);
 
-    if (!ctl_connect(n)) goto out;
-
-    const uint32_t before = n->next_serial;
-    if (!c->run(n, argv + 1)) goto out;
-
-    if (n->next_serial != before) {
-        if (!wait_for_reply(n)) goto out;
+    bool ok = false;
+    if (ctl_connect(n)) {
+        const uint32_t before = n->next_serial;
+        ok = c->run(n, argv + 1)
+          && (n->next_serial == before || wait_for_reply(n));
     }
 
-out:
+    reply_finish(n, false); // drop any reply that never got its 'done'
     if (n->controller != NULL) nullspace_controller_v1_destroy(n->controller);
     if (n->display != NULL) wl_display_disconnect(n->display);
-    return !n->got_error && n->controller != NULL;
+
+    return ok;
 }
 
 int main(int argc, char* argv[]) {
-    signal(SIGPIPE, SIG_IGN);
+    const struct sigaction ignore = {.sa_handler = SIG_IGN};
+    if (sigaction(SIGPIPE, &ignore, NULL) != 0) err(EXIT_FAILURE, "sigaction");
 
     if (argc < 2) {
         usage(stderr);
         return EXIT_FAILURE;
     }
 
+    bool ok = true;
     if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0
         || strcmp(argv[1], "help") == 0) {
         usage(stdout);
-        return EXIT_SUCCESS;
+    } else {
+        struct Nctl n = {0};
+        n.next_serial = 1; // serial 0 is reserved for broadcasts
+        ok = run(&n, argc - 1, argv + 1);
     }
-
-    struct Nctl n = {0};
-    n.next_serial = 1; // serial 0 is reserved for broadcasts
-    const bool ok = run(&n, argc - 1, argv + 1);
 
     if (fflush(stdout) != 0 || ferror(stdout)) {
         warn("stdout");
