@@ -1071,7 +1071,6 @@ void server_finish(void) {
     icon_manager_finish();
     wallpaper_finish();
     background_effect_finish();
-    ext_workspace_finish();
     controller_destroy(server.nullspace_controller);
 
     if (server.cursor_mgr) wlr_xcursor_manager_destroy(server.cursor_mgr);
