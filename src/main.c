@@ -48,8 +48,19 @@ static void headless_size(unsigned int* w, unsigned int* h) {
     *h = HEADLESS_HEIGHT;
 
     const char* s = getenv("NULLSPACE_HEADLESS_SIZE"); // "1920x1080"
-    unsigned int ww = 0, hh = 0;
-    if (s != NULL && sscanf(s, "%ux%u", &ww, &hh) == 2 && ww > 0 && hh > 0) {
+    char buf[32];
+    if (s == NULL || strlcpy(buf, s, sizeof(buf)) >= sizeof(buf)) return;
+
+    char* x = strchr(buf, 'x');
+    if (x == NULL) return;
+
+    *x++ = '\0';
+
+    const char *werr = NULL, *herr = NULL;
+    const unsigned int ww = (unsigned int)strtonum(buf, 1, 16384, &werr);
+    const unsigned int hh = (unsigned int)strtonum(x, 1, 16384, &herr);
+
+    if (werr == NULL && herr == NULL) {
         *w = ww;
         *h = hh;
     }
