@@ -455,7 +455,7 @@ static void clear_window_rules(void) {
     for (size_t i = 0; i < config.window_rule_count; i++)
         free(config.window_rules[i]);
 
-    free(config.window_rules);
+    free((void*)config.window_rules);
     config.window_rules = NULL;
     config.window_rule_count = 0;
 }
@@ -464,7 +464,7 @@ static void clear_space_rules(void) {
     for (size_t i = 0; i < config.space_rule_count; i++)
         free(config.space_rules[i]);
 
-    free(config.space_rules);
+    free((void*)config.space_rules);
     config.space_rules = NULL;
     config.space_rule_count = 0;
 }
@@ -473,8 +473,8 @@ static bool append_window_rule(const char* value) {
     char* copy = strdup(value);
     if (!copy) return false;
 
-    char** rules = reallocarray(
-        config.window_rules, config.window_rule_count + 1, sizeof(*rules)
+    char** rules = (char**)reallocarray(
+        (void*)config.window_rules, config.window_rule_count + 1, sizeof(*rules)
     );
 
     if (!rules) {
@@ -492,8 +492,8 @@ static bool append_space_rule(const char* value) {
     char* copy = strdup(value);
     if (copy == NULL) return false;
 
-    char** rules = reallocarray(
-        config.space_rules, config.space_rule_count + 1, sizeof(*rules)
+    char** rules = (char**)reallocarray(
+        (void*)config.space_rules, config.space_rule_count + 1, sizeof(*rules)
     );
 
     if (rules == NULL) {

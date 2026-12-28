@@ -160,7 +160,7 @@ static const struct DecoShape SHAPE_NONE = {
 
 static size_t part_count(enum DecoPart kind) {
     switch (kind) {
-        case DECO_PART_CLOSE: return DECO_X_PARTS;
+        case DECO_PART_CLOSE: return (size_t)DECO_X_PARTS;
         case DECO_PART_MIN: return DECO_DIAMOND_PARTS;
         case DECO_PART_TAB: break;
     }

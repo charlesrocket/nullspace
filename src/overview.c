@@ -548,7 +548,7 @@ void overview_enter(void) {
             w->x = cx + (int32_t)lround((w->ov_target_x - cx) / OVERVIEW_ZOOM);
             w->y = cy + (int32_t)lround((w->ov_target_y - cy) / OVERVIEW_ZOOM);
             w->ov_scale = 1.0f;
-            scale_window(w, 1.0);
+            scale_window(w, 1.0f);
         }
 
         w->pos_valid = true;
@@ -631,7 +631,7 @@ void overview_exit(void) {
             w->space_hidden = true;
 
             w->ov_scale = w->ov_scale_from = w->ov_scale_to = 1.0f;
-            scale_window(w, 1.0);
+            scale_window(w, 1.0f);
             window_resync_clip(w);
 
             // Preserve if the window was on the screen before.
