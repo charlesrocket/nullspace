@@ -84,9 +84,8 @@
 #include <wlr/types/wlr_xdg_system_bell_v1.h>
 #include <wlr/util/log.h>
 
-#define LOG_TOPIC          "server"
-
-#define MAX_SHM_POOL_BYTES (512u * 1024u * 1024u)
+#define LOG_TOPIC        "server"
+#define MAX_BYTES_BUFFER ((size_t)1024 * 1024)
 
 struct DeferredDestroy {
     struct wl_resource* resource; // ?NULL once the client destroyed it
@@ -416,7 +415,7 @@ int server_init(struct wl_display* display) {
     server.display = display;
     server.event_loop = wl_display_get_event_loop(display);
 
-    wl_display_set_default_max_buffer_size(display, MAX_SHM_POOL_BYTES);
+    wl_display_set_default_max_buffer_size(display, MAX_BYTES_BUFFER);
 
     wl_list_init(&inhibitors);
     wl_list_init(&shortcuts_inhibitors);
