@@ -332,6 +332,7 @@ void window_update_corners(struct Window* window) {
     window->last_bl = bl;
     window->last_br = br;
 
+    deco_update_position(window);
     deco_update_blur(window);
     window_update_border(window);
 }
@@ -2031,6 +2032,7 @@ void window_set_clip(struct Window* window, int32_t w, int32_t h) {
     }
 
     if (tree != NULL) wlr_scene_subsurface_tree_set_clip(&tree->node, &clip);
+    deco_update_position(window);
     window_update_border(window);
 }
 
@@ -2044,6 +2046,7 @@ void window_clear_clip(struct Window* window) {
     }
 
     window->clip_w = window->clip_h = 0;
+    deco_update_position(window);
     window_update_border(window);
 
 #ifdef XWAYLAND
