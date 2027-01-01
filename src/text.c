@@ -305,13 +305,19 @@ void text_node_set_text(struct text_node* node, const char* text) {
     if (!node) return;
 
     const char* want = text ? text : "";
-    if (node->text && strcmp(node->text, want) == 0) return;
+    size_t n = strlen(want);
+    char* clean = malloc(n + 1);
+    if (!clean) return;
 
-    char* copy = strdup(want);
-    if (!copy) return;
+    ns_copy_sanitized(clean, n + 1, want);
+
+    if (node->text && strcmp(node->text, clean) == 0) {
+        free(clean);
+        return;
+    }
 
     free(node->text);
-    node->text = copy;
+    node->text = clean;
 
     measure_natural(node);
     if (node->buffer_node) render(node);

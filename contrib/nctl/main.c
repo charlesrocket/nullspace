@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <wayland-client-core.h>
 #include <wayland-client-protocol.h>
+#include <wayland-util.h>
 #include <wlr-output-power-management-unstable-v1-client-protocol.h>
 
 struct Nctl {
@@ -29,6 +30,7 @@ struct Nctl {
         our_serial;       // serial of the request currently in flight
 
     bool print_key, got_done, got_error, quiet;
+    bool raw; // skips output sanitization
 };
 
 struct Cmd {
@@ -69,6 +71,7 @@ struct DpmsCtx {
     struct zwlr_output_power_manager_v1* manager;
     struct DpmsOut outputs[DPMS_MAX_OUTPUTS];
     uint32_t n_outputs;
+    bool raw;
 };
 
 static const struct LayoutEntry layout_table[] = {
@@ -148,6 +151,12 @@ static void reply_finish(struct Nctl* n, bool print) {
     n->out_len = 0;
 }
 
+static const char* san(bool raw, char* buf, size_t sz, const char* s) {
+    if (raw) return s ? s : "";
+    ns_copy_sanitized(buf, sz, s ? s : "");
+    return buf;
+}
+
 static void ctl_config_value(
     void* data, struct nullspace_controller_v1* c, const char* key,
     const char* value
@@ -156,10 +165,14 @@ static void ctl_config_value(
 
     struct Nctl* n = data;
     FILE* f = reply_stream(n);
+    char kb[256], vb[2048];
     if (n->print_key)
-        (void)fprintf(f, "%s = %s\n", key, value);
+        (void)fprintf(
+            f, "%s = %s\n", san(n->raw, kb, sizeof kb, key),
+            san(n->raw, vb, sizeof vb, value)
+        );
     else
-        (void)fprintf(f, "%s\n", value);
+        (void)fprintf(f, "%s\n", san(n->raw, vb, sizeof vb, value));
 }
 
 static void ctl_config_key(
@@ -191,9 +204,16 @@ static void ctl_config_key(
         default: break;
     }
 
-    (void)fprintf(f, "  %-28s %-8s %-11s ", key, tn, an);
-    if (range && *range) (void)fprintf(f, "[%s] ", range);
-    (void)fprintf(f, "%s\n", desc ? desc : "");
+    char kb[256], rb[512], db[512];
+    (void
+    )fprintf(f, "  %-28s %-8s %-11s ", san(n->raw, kb, sizeof kb, key), tn, an);
+
+    if (range && *range) {
+        const char* rs = san(n->raw, rb, sizeof rb, range);
+        if (*rs) (void)fprintf(f, "[%s] ", rs);
+    }
+
+    (void)fprintf(f, "%s\n", san(n->raw, db, sizeof db, desc));
 }
 
 static void ctl_space_info(
@@ -215,9 +235,10 @@ static void ctl_layout_info(
     (void)c;
 
     struct Nctl* n = data;
+    char nb[64], db[512];
     (void)fprintf(
-        reply_stream(n), "  %-10s%s%s\n", name, desc ? desc : "",
-        active ? "  [active]" : ""
+        reply_stream(n), "  %-10s%s%s\n", san(n->raw, nb, sizeof nb, name),
+        san(n->raw, db, sizeof db, desc), active ? "  [active]" : ""
     );
 }
 
@@ -236,9 +257,10 @@ static void ctl_device_info(
     (void)c;
 
     struct Nctl* n = data;
+    char tb[64], nb[512];
     (void)fprintf(
-        reply_stream(n), "  DEVICE %-12s name \"%s\"\n", type ? type : "?",
-        name ? name : ""
+        reply_stream(n), "  DEVICE %-12s name \"%s\"\n",
+        san(n->raw, tb, sizeof tb, type), san(n->raw, nb, sizeof nb, name)
     );
 }
 
@@ -280,20 +302,26 @@ static void ctl_window_detail(
     (void)c;
     struct Nctl* n = data;
     FILE* f = reply_stream(n);
+    char fb[512], ab[256], tb[2048], mb[256], cb[64];
 
     (void)fprintf(f, "CLIENT %u pid %d", id, pid);
-    if (ftl_id && *ftl_id) (void)fprintf(f, " ftl \"%s\"", ftl_id);
+    const char* fts = san(n->raw, fb, sizeof fb, ftl_id);
+    if (ftl_id && *fts) (void)fprintf(f, " ftl \"%s\"", fts);
 
     (void)fprintf(
-        f, " appid \"%s\" title \"%s\" monitor \"%s\"\n", app_id ? app_id : "",
-        title ? title : "", monitor ? monitor : ""
+        f, " appid \"%s\" title \"%s\" monitor \"%s\"\n",
+        san(n->raw, ab, sizeof ab, app_id), san(n->raw, tb, sizeof tb, title),
+        san(n->raw, mb, sizeof mb, monitor)
     );
 
     (void
     )fprintf(f, "  space %d x %d y %d width %d height %d\n", space, x, y, w, h);
     put_flags(f, "state", state, window_states, nitems(window_states));
-    (void
-    )fprintf(f, "  content_type %s\n", content_type ? content_type : "none");
+    (void)fprintf(
+        f, "  content_type %s\n",
+        san(n->raw, cb, sizeof cb, content_type ? content_type : "none")
+    );
+
     put_flags(
         f, "effects", effect_state, window_effects, nitems(window_effects)
     );
@@ -310,17 +338,18 @@ static void ctl_display_info(
 
     struct Nctl* n = data;
     FILE* f = reply_stream(n);
+    char nb[128], mkb[128], mdl[128], sb[128], scb[32];
 
     (void)fprintf(
         f, "DISPLAY \"%s\" make \"%s\" model \"%s\" serial \"%s\"\n",
-        name ? name : "", make ? make : "", model ? model : "",
-        serial ? serial : ""
+        san(n->raw, nb, sizeof nb, name), san(n->raw, mkb, sizeof mkb, make),
+        san(n->raw, mdl, sizeof mdl, model), san(n->raw, sb, sizeof sb, serial)
     );
 
     (void)fprintf(f, "  x %d y %d width %d height %d\n", x, y, w, h);
     (void)fprintf(
         f, "  phys_width %d phys_height %d scale %s refresh %d\n", pw, ph,
-        scale ? scale : "1", refresh
+        san(n->raw, scb, sizeof scb, scale ? scale : "1"), refresh
     );
 
     (void)fprintf(f, "  enabled %u space %d\n", enabled, space);
@@ -339,16 +368,18 @@ static void ctl_layer_info(
 
     struct Nctl* n = data;
     FILE* f = reply_stream(n);
+    char nbs[256], lb[64], ob[128], kbb[32];
 
     (void)fprintf(
-        f, "LAYER \"%s\" layer %s output \"%s\" mapped %u\n", ns ? ns : "",
-        layer ? layer : "?", output ? output : "", mapped
+        f, "LAYER \"%s\" layer %s output \"%s\" mapped %u\n",
+        san(n->raw, nbs, sizeof nbs, ns), san(n->raw, lb, sizeof lb, layer),
+        san(n->raw, ob, sizeof ob, output), mapped
     );
 
     (void)fprintf(f, "  x %d y %d width %u height %u\n", x, y, w, h);
     (void)fprintf(
         f, "  exclusive_zone %d keyboard %s\n", exclusive,
-        keyboard ? keyboard : "?"
+        san(n->raw, kbb, sizeof kbb, keyboard)
     );
 }
 
@@ -382,7 +413,12 @@ static void ctl_error(
     }
 
     reply_finish(n, false);
-    warnx("%s: %s", status_name(code), message ? message : "(no detail)");
+    char mb[1024];
+    warnx(
+        "%s: %s", status_name(code),
+        san(n->raw, mb, sizeof mb, message ? message : "(no detail)")
+    );
+
     n->got_error = true;
 }
 
@@ -655,8 +691,11 @@ static void dpms_ctx_cleanup(struct DpmsCtx* ctx) {
     if (ctx->display != NULL) wl_display_disconnect(ctx->display);
 }
 
-static const char* dpms_label(const struct DpmsOut* out) {
-    return out->name ? out->name : "(unnamed)";
+static const char* dpms_label(
+    const struct DpmsCtx* ctx, const struct DpmsOut* out, char* buf, size_t sz
+) {
+    if (out->name == NULL) return "(unnamed)";
+    return san(ctx->raw, buf, sz, out->name);
 }
 
 static bool
@@ -694,6 +733,8 @@ dpms_run(struct DpmsCtx* ctx, const char* target, enum DpmsMode want) {
     bool any_hit = false, ok = true;
     for (uint32_t i = 0; i < ctx->n_outputs; i++) {
         struct DpmsOut* out = &ctx->outputs[i];
+        char lbl[256];
+        const char* label = dpms_label(ctx, out, lbl, sizeof lbl);
 
         if (target != NULL) {
             long idx = 0;
@@ -709,7 +750,7 @@ dpms_run(struct DpmsCtx* ctx, const char* target, enum DpmsMode want) {
             warnx(
                 "output '%s': power control unavailable (unsupported/held by "
                 "another client/gone)",
-                dpms_label(out)
+                label
             );
 
             ok = false;
@@ -719,9 +760,7 @@ dpms_run(struct DpmsCtx* ctx, const char* target, enum DpmsMode want) {
         uint32_t m = 0;
         if (want == DPMS_TOGGLE) {
             if (!out->mode_known) {
-                warnx(
-                    "output '%s': cannot toggle, state unknown", dpms_label(out)
-                );
+                warnx("output '%s': cannot toggle, state unknown", label);
 
                 ok = false;
                 continue;
@@ -750,7 +789,12 @@ dpms_run(struct DpmsCtx* ctx, const char* target, enum DpmsMode want) {
     for (uint32_t i = 0; i < ctx->n_outputs; i++) {
         const struct DpmsOut* out = &ctx->outputs[i];
         if (out->requested && out->failed) {
-            warnx("output '%s': mode change failed", dpms_label(out));
+            char lbl[256];
+            warnx(
+                "output '%s': mode change failed",
+                dpms_label(ctx, out, lbl, sizeof lbl)
+            );
+
             ok = false;
         }
     }
@@ -759,8 +803,6 @@ dpms_run(struct DpmsCtx* ctx, const char* target, enum DpmsMode want) {
 }
 
 static bool cmd_dpms(struct Nctl* n, char* const* a) {
-    (void)n;
-
     static const char* const modes[] = {
         [DPMS_OFF] = "off",
         [DPMS_ON] = "on",
@@ -781,6 +823,7 @@ static bool cmd_dpms(struct Nctl* n, char* const* a) {
     struct DpmsCtx ctx = {0};
     ctx.display = connect_display();
     if (ctx.display == NULL) return false;
+    ctx.raw = n->raw;
 
     bool ok = false;
     ctx.registry = wl_display_get_registry(ctx.display);
@@ -1032,6 +1075,12 @@ static void usage(FILE* out) {
         "List all available commands with `nctl list`.\n",
         style.bold, style.reset, VERSION
     );
+
+    (void)fprintf(
+        out, "\n"
+             "Options:\n"
+             "  --raw  Enables unsanitized output.\n"
+    );
 }
 
 static const struct Cmd* find_cmd(const char* name) {
@@ -1094,14 +1143,27 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
+    int cmd_idx = 1;
+    bool raw = false;
+    while (cmd_idx < argc && strcmp(argv[cmd_idx], "--raw") == 0) {
+        raw = true;
+        cmd_idx++;
+    }
+
+    if (cmd_idx >= argc) {
+        usage(stderr);
+        return EXIT_FAILURE;
+    }
+
     bool ok = true;
-    if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0
-        || strcmp(argv[1], "help") == 0) {
+    if (strcmp(argv[cmd_idx], "--help") == 0 || strcmp(argv[cmd_idx], "-h") == 0
+        || strcmp(argv[cmd_idx], "help") == 0) {
         usage(stdout);
     } else {
         struct Nctl n = {0};
         n.next_serial = 1; // serial 0 is reserved for broadcasts
-        ok = run(&n, argc - 1, argv + 1);
+        n.raw = raw;
+        ok = run(&n, argc - cmd_idx, argv + cmd_idx);
     }
 
     if (fflush(stdout) != 0 || ferror(stdout)) {

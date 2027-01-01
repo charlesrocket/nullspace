@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <ns-util.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdbool.h>
@@ -381,35 +382,6 @@ static void prompt_drain(void) {
 
 void security_resume_prompts(void) { prompt_drain(); }
 
-static bool is_bidi_control(const unsigned char* p) {
-    if (p[0] != 0xE2 || p[1] == 0x00) return false;
-    if (p[1] == 0x80) return p[2] >= 0xAA && p[2] <= 0xAE;
-    if (p[1] == 0x81) return p[2] >= 0xA6 && p[2] <= 0xA9;
-    return false;
-}
-
-static void copy_sanitized(char* dst, size_t dstlen, const char* src) {
-    if (dstlen == 0) return;
-    size_t i = 0;
-    while (*src != '\0' && i + 1 < dstlen) {
-        const unsigned char* p = (const unsigned char*)src;
-        if (is_bidi_control(p)) {
-            src += 3;
-            continue;
-        }
-
-        unsigned char c = *p;
-        dst[i++] =
-            (char)((c < 0x20 || c == 0x7f || c == '<' || c == '>' || c == '&')
-                       ? '?'
-                       : (char)c);
-
-        src++;
-    }
-
-    dst[i] = '\0';
-}
-
 static const char prompt_script[] =
     "/usr/bin/timeout 30 /usr/local/bin/gdbus wait --session --activate "
     "org.freedesktop.Notifications >/dev/null 2>&1 </dev/null; "
@@ -425,7 +397,7 @@ static pid_t spawn_perm_dialog(const struct Prompt* p, int stdout_fd) {
     char clean[PATH_MAX];
     const char* action = perm_actions[p->perm];
 
-    copy_sanitized(clean, sizeof(clean), p->exe);
+    ns_copy_sanitized(clean, sizeof(clean), p->exe);
 
     if (clean[0] == '/') {
         const char* slash = strrchr(clean, '/');
@@ -714,12 +686,14 @@ static bool sandbox_identifier(
 
 static bool
 resolve_identity(const struct wl_client* client, char* buf, size_t size) {
-    const struct wlr_security_context_v1_state* ctx =
-        wlr_security_context_manager_v1_lookup_client(
-            server.security_context_manager, client
-        );
+    if (server.security_context_manager != NULL) {
+        const struct wlr_security_context_v1_state* ctx =
+            wlr_security_context_manager_v1_lookup_client(
+                server.security_context_manager, client
+            );
 
-    if (ctx != NULL) return sandbox_identifier(ctx, buf, size);
+        if (ctx != NULL) return sandbox_identifier(ctx, buf, size);
+    }
 
 #ifdef XWAYLAND
     if (server.xwayland != NULL && server.xwayland->server->client == client) {
@@ -848,7 +822,7 @@ void security_permission_finish(void) {
 }
 
 enum Decision security_check_use(struct wl_client* client, enum Perm perm) {
-    if (perm < 0 || perm >= PERM_COUNT) return DEC_DENY;
+    if (perm <= PERM_NONE || perm >= PERM_COUNT) return DEC_DENY;
 
     // The two enforcement paths must agree: when the feature is off, native
     // clients are not prompted and are not denied (potential sandboxed clients
