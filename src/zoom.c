@@ -93,22 +93,7 @@ static void copy_nodes(
             continue;
         }
 
-        if (node->type == WLR_SCENE_NODE_BLUR) {
-            struct wlr_scene_blur* in = wlr_scene_blur_from_node(node);
-            if (!scale_box(&b, nx, ny, in->width, in->height, sx, sy)) continue;
-
-            struct wlr_scene_blur* out =
-                wlr_scene_blur_create(dst, b.width, b.height);
-
-            if (out == NULL) continue;
-
-            wlr_scene_blur_set_strength(out, in->strength * (float)rs);
-            wlr_scene_blur_set_alpha(out, in->alpha);
-            wlr_scene_blur_set_corner_radii(out, radii_scale(in->corners, rs));
-            wlr_scene_node_set_position(&out->node, b.x, b.y);
-            wlr_scene_node_lower_to_bottom(&out->node);
-            continue;
-        }
+        if (node->type == WLR_SCENE_NODE_BLUR) continue;
 
         if (node->type == WLR_SCENE_NODE_RECT) {
             struct wlr_scene_rect* in = wlr_scene_rect_from_node(node);
@@ -257,6 +242,17 @@ static void finish(struct Zoom* zm) {
     struct Window* w = zm->window;
     if (w != NULL) show_window(w, !w->space_hidden && !w->minimized);
     wlr_scene_node_destroy(&zm->tree->node);
+
+    struct Window* it = NULL;
+    wl_list_for_each(it, &wm.windows, link) {
+        if (it->closed || !it->mapped) continue;
+        struct Decoration* d = it->decoration;
+        if (d == NULL || d->blur_win == NULL) continue;
+        if (!d->blur_win->node.enabled) continue;
+
+        wlr_scene_node_set_enabled(&d->blur_win->node, false);
+        wlr_scene_node_set_enabled(&d->blur_win->node, true);
+    }
 }
 
 static void

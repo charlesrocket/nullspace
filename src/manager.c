@@ -302,7 +302,21 @@ void wm_animation_tick_all(void) {
         }
     }
 
+    const bool active = wm_animation_active();
     zoom_tick_all(now);
+
+    if (active) {
+        struct Window* it = NULL;
+        wl_list_for_each(it, &wm.windows, link) {
+            if (it->closed || !it->mapped) continue;
+            struct Decoration* d = it->decoration;
+            if (d == NULL || d->blur_win == NULL) continue;
+            if (!d->blur_win->node.enabled) continue;
+
+            wlr_scene_node_set_enabled(&d->blur_win->node, false);
+            wlr_scene_node_set_enabled(&d->blur_win->node, true);
+        }
+    }
 }
 
 struct Window* wm_focus_stack_top(void) {

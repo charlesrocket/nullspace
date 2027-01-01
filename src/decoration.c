@@ -788,7 +788,7 @@ void deco_update_blur(struct Window* window) {
         if (ch < 1) ch = 1;
 
         wlr_scene_blur_set_size(deco->blur_win, cw, ch);
-        wlr_scene_node_set_position(&deco->blur_win->node, 0, 0);
+        wlr_scene_node_set_position(&deco->blur_win->node, bw, bw);
 
         struct fx_corner_radii radii = {
             .top_left = (uint16_t)(window->last_tl < 0 ? 0 : window->last_tl),
@@ -808,6 +808,7 @@ void deco_update_blur(struct Window* window) {
         wlr_scene_blur_set_size(
             deco->blur_tab, deco->tab_w, config.slider_height
         );
+
         wlr_scene_node_set_position(
             &deco->blur_tab->node, bw + deco->tab_x, bw - config.slider_height
         );
@@ -1013,7 +1014,7 @@ void deco_create(struct Window* window) {
 
     if (CFG_BLUR_WINDOW && window->blur_enabled) {
         deco->blur_win = blur_create(
-            window->scene_tree, &deco->blur_win_destroy, handle_blur_win_destroy
+            window->frame_tree, &deco->blur_win_destroy, handle_blur_win_destroy
         );
     }
 
