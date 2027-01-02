@@ -4,6 +4,7 @@
 #include "config.h"
 #include "cursor.h"
 #include "decoration.h"
+#include "layer.h"
 #include "layout/param.h"
 #include "log.h"
 #include "manager.h"
@@ -52,6 +53,8 @@ struct ScaleCtx {
 
 typedef void (*BufferFn)(struct wlr_scene_buffer*, void*);
 
+static struct Output* ov_output;
+
 // DRAG
 static struct Window* drag_window;
 static double drag_start_x, drag_start_y, drag_off_x, drag_off_y;
@@ -66,7 +69,6 @@ static bool ov_animating;
 static bool ov_closing; // zoom-in animation after `overview_exit()`
 static struct wl_event_source* ov_closing_timer; // zoom-in driver
 
-static int32_t scr_w, scr_h;
 static int32_t ov_row_y[SPACE_COUNT], ov_row_h[SPACE_COUNT];
 
 static bool overview_btn_armed = false;
@@ -78,6 +80,21 @@ static bool ov_visible(const struct Window* w) {
 
 static bool ov_managed(const struct Window* w) {
     return ov_visible(w) && w->saved_parent_tree != NULL;
+}
+
+static bool ov_contains(double lx, double ly) {
+    return lx >= ov_output->pos_x && lx < ov_output->pos_x + ov_output->width
+        && ly >= ov_output->pos_y && ly < ov_output->pos_y + ov_output->height;
+}
+
+static void ov_set_frame(struct Window* w, bool on) {
+    if (w->frame_tree != NULL) {
+        wlr_scene_node_set_enabled(&w->frame_tree->node, on);
+    }
+
+    if (w->popup_tree != NULL) {
+        wlr_scene_node_set_enabled(&w->popup_tree->node, on);
+    }
 }
 
 static int32_t scaled(int32_t v, double s) {
@@ -94,19 +111,12 @@ static int32_t clamp_i(int32_t v, int32_t lo, int32_t hi) {
 }
 
 static double anim_progress(double* eased) {
-    const double t = (double)(animation_now_ms() - ov_anim_start)
-                   / wm.animations.duration_move;
+    const double dur = (double)wm.animations.duration_move;
+    const double t =
+        dur > 0.0 ? (double)(animation_now_ms() - ov_anim_start) / dur : 1.0;
+
     *eased = t >= 1.0 ? 1.0 : animation_ease(t > 0.0 ? t : 0.0, ANIM_MOVE);
     return t;
-}
-
-static void overview_schedule_frame(void) {
-    struct Output* out = NULL;
-    wl_list_for_each(out, &server.outputs, link) {
-        if (!out->removed && out->wlr_output != NULL) {
-            wlr_output_schedule_frame(out->wlr_output);
-        }
-    }
 }
 
 static void ov_cursor(const char* name) {
@@ -154,14 +164,11 @@ static int view_space(void) {
     const struct Window* f = wm.overview_focused;
     if (f != NULL && ov_managed(f)) return f->space;
 
-    const struct Output* o = output_focused();
-    const int s = o != NULL ? o->current_space : 0;
+    const int s = ov_output->current_space;
     return (s >= 0 && s < SPACE_COUNT) ? s : 0;
 }
 
-// Compute the insertion index of the drag gap in `target_space`, based on the
-// cursor's horizontal position and the row's current target layout.
-static int compute_gap_idx(int target_space) {
+static int compute_gap_idx(int target_space, double lx) {
     if (!drag_active || drag_window == NULL || target_space < 0) return 0;
 
     int idx = 0;
@@ -171,7 +178,7 @@ static int compute_gap_idx(int target_space) {
         if (w == drag_window) continue;
 
         const int32_t sw = scaled(w->width, (double)w->ov_scale_to);
-        if (server.cursor->x < w->ov_target_x + (double)sw / 2) return idx;
+        if (lx < w->ov_target_x + (double)sw / 2) return idx;
         idx++;
     }
 
@@ -230,22 +237,39 @@ static void scale_on_commit(struct wl_listener* l, void* data) {
     if (w->scene_tree != NULL) scale_window(w, w->ov_scale);
 }
 
-static bool ov_metrics(void) {
-    const struct Output* out = output_focused();
-    int w = 0, h = 0;
-    if (out != NULL && out->wlr_output != NULL) {
-        wlr_output_effective_resolution(out->wlr_output, &w, &h);
+static void adopt_windows(void) {
+    struct Window* w = NULL;
+    // Move every not-yet-adopted window of `ov_output` into the overview.
+    wl_list_for_each(w, &wm.windows, link) {
+        if (!ov_visible(w) || w->output != ov_output
+            || w->saved_parent_tree != NULL) {
+            continue;
+        }
+
+        window_save_geometry(w);
+
+        w->saved_parent_tree = w->scene_tree->node.parent;
+        w->anim.running = false;
+        w->has_target = false;
+        w->hide_dir = 0;
+        w->reveal_dir = 0;
+
+        wlr_scene_node_reparent(&w->scene_tree->node, server.overview_tree);
+        ov_set_frame(w, false);
+        deco_set_visible(w, false);
+
+        window_clear_clip(w);
+
+        if (w->ov_scale <= 0.0f) w->ov_scale = 1.0f;
+        scale_window(w, w->ov_scale);
+
+        struct wlr_surface* surf = window_wlr_surface(w);
+        if (surf != NULL && !w->ov_scale_hooked) {
+            w->ov_scale_commit.notify = scale_on_commit;
+            wl_signal_add(&surf->events.commit, &w->ov_scale_commit);
+            w->ov_scale_hooked = true;
+        }
     }
-
-    if (w <= 0 || h <= 0) {
-        log_warn("no usable output for overview");
-        return false;
-    }
-
-    scr_w = w;
-    scr_h = h;
-
-    return true;
 }
 
 static void compute_targets(void) {
@@ -280,7 +304,9 @@ static void compute_targets(void) {
     }
 
     const int view = view_space();
-    const int32_t dy = scr_h / 2 - (ov_row_y[view] + ov_row_h[view] / 2);
+    const int32_t dy = ov_output->pos_y + ov_output->height / 2
+                     - (ov_row_y[view] + ov_row_h[view] / 2);
+
     for (int s = 0; s < SPACE_COUNT; s++) ov_row_y[s] += dy;
 
     // Horizontal layout, per space. Two passes:
@@ -291,6 +317,7 @@ static void compute_targets(void) {
     //
     // Computing x0 from the GAPPED total (not the ungapped one) keeps the row
     // from re-centering as the cursor slides horizontally.
+    const int32_t out_w = ov_output->width;
     for (int s = 0; s < SPACE_COUNT; s++) {
         const bool row_inserting = inserting && s == drag_target_space;
         const int32_t drag_sw =
@@ -326,17 +353,17 @@ static void compute_targets(void) {
         if (total == 0) continue;
 
         int32_t x0 = OVERVIEW_MARGIN;
-        if (total <= scr_w - 2 * OVERVIEW_MARGIN) {
-            x0 = (scr_w - total) / 2;
+        if (total <= out_w - 2 * OVERVIEW_MARGIN) {
+            x0 = (out_w - total) / 2;
         } else if (focus_cx >= 0) {
             x0 = clamp_i(
-                scr_w / 2 - focus_cx, scr_w - OVERVIEW_MARGIN - total,
+                out_w / 2 - focus_cx, out_w - OVERVIEW_MARGIN - total,
                 OVERVIEW_MARGIN
             );
         }
 
         // Pass 2 (place windows, skipping over the gap slot)
-        int32_t cx = x0;
+        int32_t cx = ov_output->pos_x + x0;
         idx = 0;
         gap_placed = !row_inserting;
         wl_list_for_each(w, &wm.windows, link) {
@@ -373,11 +400,12 @@ static void ov_start_anim(void) {
 
     ov_anim_start = animation_now_ms();
     ov_animating = true;
-    overview_schedule_frame();
+    wlr_output_schedule_frame(ov_output->wlr_output);
 }
 
 void overview_layout(void) {
     if (!server.overview_active) return;
+    adopt_windows();
     compute_targets();
     ov_start_anim();
 }
@@ -439,6 +467,14 @@ static void closing_stop(void) {
     ov_closing_timer = NULL;
 }
 
+static void closing_finish(void) {
+    closing_stop();
+    if (!ov_closing) return;
+
+    ov_anim_start = 0; // far in the past, progress is done
+    closing_step();
+}
+
 static int closing_timer_cb(void* data) {
     (void)data;
 
@@ -458,8 +494,7 @@ static void closing_start(void) {
     struct wl_event_loop* loop = wl_display_get_event_loop(server.display);
     ov_closing_timer = wl_event_loop_add_timer(loop, closing_timer_cb, NULL);
     if (ov_closing_timer == NULL) {
-        ov_anim_start -= wm.animations.duration_move;
-        closing_step();
+        closing_finish();
         return;
     }
 
@@ -467,12 +502,18 @@ static void closing_start(void) {
 }
 
 void overview_enter(void) {
-    if (server.locked) return;
-    if (server.overview_active) return;
-    if (!ov_tree_ok() || !ov_metrics()) return;
+    if (server.locked || server.overview_active || !ov_tree_ok()) return;
 
-    closing_stop();
-    ov_closing = false;
+    struct Output* o = output_focused();
+    if (o == NULL || o->width <= 0 || o->height <= 0) {
+        log_warn("no usable output for overview");
+        return;
+    }
+
+    // Must complete first!
+    // (still owns the previously adopted windows)
+    closing_finish();
+    ov_output = o;
     server.overview_active = true;
 
     if (server.seat->drag != NULL && server.seat->drag->source != NULL) {
@@ -491,57 +532,31 @@ void overview_enter(void) {
     edge_armed_top = edge_armed_bottom = false;
     last_edge_shift_ms = 0;
 
-    wlr_scene_node_set_enabled(&server.bottom_tree->node, false);
-    wlr_scene_node_set_enabled(&server.tile_tree->node, false);
-    wlr_scene_node_set_enabled(&server.float_tree->node, false);
-    wlr_scene_node_set_enabled(&server.top_tree->node, false);
-    wlr_scene_node_set_enabled(&server.fullscreen_tree->node, false);
-    wlr_scene_node_set_enabled(&server.popup_tree->node, false);
-    wlr_scene_node_set_enabled(&server.overlay_tree->node, false);
     wlr_scene_node_set_enabled(&server.overview_tree->node, true);
+    layer_set_hidden(ov_output, true);
 
-    wlr_seat_keyboard_notify_clear_focus(server.seat);
+    seat_clear_focus();
     wlr_seat_pointer_clear_focus(server.seat);
     cursor_update_active_constraint();
     ov_cursor("default");
 
-    struct Window* w = NULL;
-    wl_list_for_each(w, &wm.windows, link) {
-        if (!ov_visible(w)) continue;
-
-        window_save_geometry(w);
-
-        w->saved_parent_tree = w->scene_tree->node.parent;
-        w->anim.running = false;
-        w->has_target = false;
-        w->hide_dir = 0;
-        w->reveal_dir = 0;
-
-        wlr_scene_node_reparent(&w->scene_tree->node, server.overview_tree);
-        deco_set_visible(w, false);
-
-        window_clear_clip(w);
-
-        if (w->ov_scale <= 0.0f) w->ov_scale = 1.0f;
-        scale_window(w, w->ov_scale);
-
-        struct wlr_surface* surf = window_wlr_surface(w);
-        if (surf && !w->ov_scale_hooked) {
-            w->ov_scale_commit.notify = scale_on_commit;
-            wl_signal_add(&surf->events.commit, &w->ov_scale_commit);
-            w->ov_scale_hooked = true;
-        }
-    }
+    adopt_windows();
 
     struct Window* top = wm_focus_stack_top();
-    wm.overview_focused = (top != NULL && ov_managed(top)) ? top : NULL;
+    wm.overview_focused = (top != NULL && ov_managed(top))
+                            ? top
+                            : first_in_space(ov_output->current_space);
+
     if (wm.overview_focused != NULL) {
         wlr_scene_node_raise_to_top(&wm.overview_focused->scene_tree->node);
     }
 
     compute_targets();
 
-    const int32_t cx = scr_w / 2, cy = scr_h / 2;
+    const int32_t cx = ov_output->pos_x + ov_output->width / 2;
+    const int32_t cy = ov_output->pos_y + ov_output->height / 2;
+
+    struct Window* w = NULL;
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_managed(w)) continue;
         if (w->space_hidden) {
@@ -575,24 +590,21 @@ void overview_exit(void) {
     edge_armed_top = edge_armed_bottom = false;
     ov_animating = false;
 
-    wlr_scene_node_set_enabled(&server.bottom_tree->node, true);
-    wlr_scene_node_set_enabled(&server.tile_tree->node, true);
-    wlr_scene_node_set_enabled(&server.float_tree->node, true);
-    wlr_scene_node_set_enabled(&server.top_tree->node, true);
-    wlr_scene_node_set_enabled(&server.fullscreen_tree->node, true);
-    wlr_scene_node_set_enabled(&server.popup_tree->node, true);
-    wlr_scene_node_set_enabled(&server.overlay_tree->node, true);
     wlr_scene_node_set_enabled(&server.overview_tree->node, false);
+    layer_set_hidden(ov_output, false);
 
     struct Window* w = NULL;
 
     // Put every surface back into its frame at `bw,bw`.
     wl_list_for_each(w, &wm.windows, link) {
-        if (!ov_managed(w)) continue;
+        if (w->saved_parent_tree == NULL || w->scene_tree == NULL) continue;
 
         const int32_t bw = window_border_width(w);
         wlr_scene_node_reparent(&w->scene_tree->node, w->saved_parent_tree);
         wlr_scene_node_set_position(&w->scene_tree->node, bw, bw);
+        ov_set_frame(w, w->mapped && !w->closed);
+
+        if (!ov_visible(w) || w->frame_tree == NULL) continue;
 
         w->ov_from_x = w->x;
         w->ov_from_y = w->y;
@@ -616,10 +628,7 @@ void overview_exit(void) {
     wl_list_for_each(w, &wm.windows, link) {
         if (!ov_managed(w)) continue;
 
-        const struct Output* o =
-            w->output != NULL ? w->output : output_focused();
-        if (o == NULL) continue;
-
+        const struct Output* o = w->output != NULL ? w->output : ov_output;
         const int32_t bw = window_border_width(w);
 
         // Hidden
@@ -683,6 +692,7 @@ bool overview_tick(void) {
             if (!ov_managed(w)) continue;
             if (drag_active && w == drag_window)
                 continue; // position from motion
+
             w->x = lerp_i(w->ov_from_x, w->ov_target_x, e);
             w->y = lerp_i(w->ov_from_y, w->ov_target_y, e);
             w->ov_scale = w->ov_scale_from
@@ -702,6 +712,7 @@ bool overview_tick(void) {
         wlr_scene_node_set_position(&w->scene_tree->node, w->x, w->y);
     }
 
+    if (ov_animating) wlr_output_schedule_frame(ov_output->wlr_output);
     return ov_animating;
 }
 
@@ -758,11 +769,13 @@ bool overview_handle_key(
 
     const xkb_keysym_t sym = xkb_keysym_to_lower(syms[0]);
 
-    if ((mods == CFG_MOD_SUPER && sym == XKB_KEY_Tab)
-        || (mods == 0 && sym == XKB_KEY_Escape)) {
+    if (mods == CFG_MOD_SUPER && sym == XKB_KEY_Tab) {
         overview_exit();
         return true;
     }
+
+    // A client (on another output) has the keyboard.
+    if (server.seat->keyboard_state.focused_surface != NULL) return false;
 
     int dx = 0, dy = 0;
     switch (sym) {
@@ -775,6 +788,10 @@ bool overview_handle_key(
         case XKB_KEY_Down:
         case XKB_KEY_j: dy = 1; break;
         case XKB_KEY_Return: overview_exit(); return true;
+        case XKB_KEY_Escape:
+            if (mods != 0) return false;
+            overview_exit();
+            return true;
         default: return false;
     }
 
@@ -801,6 +818,8 @@ static struct Window* win_at(double lx, double ly) {
 }
 
 static void overview_press(double cx, double cy) {
+    if (!ov_contains(cx, cy)) return;
+
     struct Window* hit = win_at(cx, cy);
     if (hit) {
         drag_window = hit;
@@ -869,6 +888,13 @@ static void overview_release(double cx) {
 
 bool overview_handle_button(struct wlr_pointer_button_event* ev) {
     if (!server.overview_active) return false;
+
+    if (!overview_btn_armed
+        && (!ov_contains(server.cursor->x, server.cursor->y)
+            || server.seat->pointer_state.button_count > 0)) {
+        return false;
+    }
+
     if (ev->button != BTN_LEFT) return true;
 
     if (ev->state == WL_POINTER_BUTTON_STATE_PRESSED) {
@@ -886,7 +912,6 @@ void overview_handle_touch_down(double lx, double ly) {
 }
 
 void overview_handle_touch_motion(double lx, double ly) {
-    if (!server.overview_active) return;
     overview_handle_motion(lx, ly);
 }
 
@@ -910,15 +935,35 @@ void overview_handle_touch_cancel(void) {
     if (was_dragging) overview_layout();
 }
 
+bool overview_covers(const struct Window* w) {
+    return server.overview_active && (w == NULL || w->output == ov_output);
+}
+
 bool overview_handle_motion(double lx, double ly) {
     if (!server.overview_active) return false;
 
     struct Window* w = drag_window;
     if (w == NULL) { // hover focuses
+        if (!ov_contains(lx, ly)
+            || server.seat->pointer_state.button_count > 0) {
+            return false;
+        }
+
+        // Coming back from another output: take input away from its client.
+        if (server.seat->pointer_state.focused_surface != NULL
+            || server.seat->keyboard_state.focused_surface != NULL) {
+            wlr_seat_pointer_clear_focus(server.seat);
+            seat_clear_focus();
+            ov_cursor("default");
+        }
+
         struct Window* under = win_at(lx, ly);
         if (under != NULL) ov_focus(under);
         return true;
     }
+
+    const double top = ov_output->pos_y + EDGE_BAND_PX;
+    const double bottom = ov_output->pos_y + ov_output->height - EDGE_BAND_PX;
 
     if (!drag_active) {
         if (fabs(lx - drag_start_x) + fabs(ly - drag_start_y)
@@ -929,9 +974,9 @@ bool overview_handle_motion(double lx, double ly) {
         // Commit to drag, detach from source row, prepare target row.
         drag_active = true;
         drag_target_space = w->space;
-        drag_last_gap_idx = compute_gap_idx(drag_target_space);
-        edge_armed_top = (ly >= EDGE_BAND_PX);
-        edge_armed_bottom = (ly <= scr_h - EDGE_BAND_PX);
+        drag_last_gap_idx = compute_gap_idx(drag_target_space, lx);
+        edge_armed_top = (ly >= top);
+        edge_armed_bottom = (ly <= bottom);
         last_edge_shift_ms = 0;
         ov_cursor("grabbing");
 
@@ -946,14 +991,14 @@ bool overview_handle_motion(double lx, double ly) {
     // Edge scroll (shift target space and view center)
     const int64_t now = animation_now_ms();
     const bool cooldown_ok = (now - last_edge_shift_ms) > EDGE_SHIFT_COOLDOWN;
-    const bool in_top = (ly < EDGE_BAND_PX);
-    const bool in_bottom = (ly > scr_h - EDGE_BAND_PX);
+    const bool in_top = (ly < top);
+    const bool in_bottom = (ly > bottom);
 
     bool relaid = false;
 
     if (in_top && drag_target_space > 0 && (edge_armed_top || cooldown_ok)) {
         drag_target_space--;
-        drag_last_gap_idx = compute_gap_idx(drag_target_space);
+        drag_last_gap_idx = compute_gap_idx(drag_target_space, lx);
         edge_armed_top = false;
         last_edge_shift_ms = now;
         overview_layout();
@@ -965,7 +1010,7 @@ bool overview_handle_motion(double lx, double ly) {
     if (in_bottom && drag_target_space < SPACE_COUNT - 1
         && (edge_armed_bottom || cooldown_ok)) {
         drag_target_space++;
-        drag_last_gap_idx = compute_gap_idx(drag_target_space);
+        drag_last_gap_idx = compute_gap_idx(drag_target_space, lx);
         edge_armed_bottom = false;
         last_edge_shift_ms = now;
         overview_layout();
@@ -976,14 +1021,14 @@ bool overview_handle_motion(double lx, double ly) {
 
     // Horizontal gap update (only if we did not re-layout just now)
     if (!relaid) {
-        const int new_idx = compute_gap_idx(drag_target_space);
+        const int new_idx = compute_gap_idx(drag_target_space, lx);
         if (new_idx != drag_last_gap_idx) {
             drag_last_gap_idx = new_idx;
             overview_layout();
         }
     }
 
-    overview_schedule_frame();
+    wlr_output_schedule_frame(ov_output->wlr_output);
     return true;
 }
 
@@ -1007,4 +1052,11 @@ void overview_window_destroy(struct Window* window) {
     }
 
     if (wm.overview_focused == window) wm.overview_focused = NULL;
+}
+
+void overview_output_destroy(struct Output* o) {
+    if (o != ov_output) return;
+    overview_exit();
+    closing_finish();
+    ov_output = NULL;
 }

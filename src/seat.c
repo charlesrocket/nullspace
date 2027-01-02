@@ -604,9 +604,17 @@ static void keyboard_handle_key(struct wl_listener* l, void* data) {
         wlr_keyboard_get_modifiers(kb->wlr_keyboard) & ~KEY_MODS_IGNORED;
 
     if (server.overview_active && !server.locked) {
-        overview_handle_key(keycode, syms, nsyms, mods);
-        swallow_add(ev->keycode);
-        return;
+        const bool pressed = ev->state == WL_KEYBOARD_KEY_STATE_PRESSED;
+        if (pressed && overview_handle_key(keycode, syms, nsyms, mods)) {
+            swallow_add(ev->keycode);
+            return;
+        }
+
+        // Overview has the keyboard, nothing else gets this key.
+        if (server.seat->keyboard_state.focused_surface == NULL) {
+            if (pressed) swallow_add(ev->keycode);
+            return;
+        }
     }
 
     bool handled = false;
@@ -750,7 +758,7 @@ static struct Window* seat_window_for_surface(const struct wlr_surface* surface
 
 void seat_focus(struct Window* window) {
     if (window != NULL) window = window_modal_target(window);
-    if (server.overview_active) return;
+    if (overview_covers(window)) return;
     if (server.locked) {
         if (window != NULL) {
             wl_list_remove(&window->focus_link);

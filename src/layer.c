@@ -1,5 +1,6 @@
 #include "layer.h"
 
+#include "animation.h"
 #include "manager.h"
 #include "output.h"
 #include "popup.h"
@@ -16,6 +17,7 @@
 #include <wlr-layer-shell-unstable-v1-protocol.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
+#include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/edges.h>
@@ -172,6 +174,86 @@ static void update_output_usable_area(struct Output* o) {
     wm_mark_layout_dirty();
 }
 
+static void apply_slide(struct LayerSurface* ls) {
+    const struct Output* o = ls->output;
+    if (o == NULL || !ls->mapped) return;
+
+    struct wlr_layer_surface_v1* layer = ls->layer_surface;
+    const bool background =
+        layer->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND;
+
+    if (layer->current.exclusive_zone > 0) {
+        ls->slide_edge = wlr_layer_surface_v1_get_exclusive_edge(layer);
+    }
+
+    const uint32_t edge = background ? WLR_EDGE_NONE : ls->slide_edge;
+
+    // The offset that puts the surface outside its output edge.
+    int32_t dx = 0, dy = 0;
+
+    switch (edge) {
+        case WLR_EDGE_TOP:
+            dy = o->pos_y - (ls->rest_y + layer->surface->current.height);
+            break;
+        case WLR_EDGE_BOTTOM: dy = o->pos_y + o->height - ls->rest_y; break;
+        case WLR_EDGE_LEFT:
+            dx = o->pos_x - (ls->rest_x + layer->surface->current.width);
+            break;
+        case WLR_EDGE_RIGHT: dx = o->pos_x + o->width - ls->rest_x; break;
+        default: break;
+    }
+
+    // Panels slide, the background stays, everything else toggles at once.
+
+    const bool shown = background || !o->slide_hidden;
+    wlr_scene_node_set_enabled(
+        &ls->scene_tree->node, edge != WLR_EDGE_NONE ? o->slide < 1.0 : shown
+    );
+
+    wlr_scene_node_set_enabled(&ls->popup_tree->node, shown);
+    wlr_scene_node_set_position(
+        &ls->scene_tree->node, ls->rest_x + (int)lround(dx * o->slide),
+        ls->rest_y + (int)lround(dy * o->slide)
+    );
+}
+
+static void apply_slide_output(const struct Output* o) {
+    struct LayerSurface* ls = NULL;
+    wl_list_for_each(ls, &wm.layer_surfaces, link) {
+        if (ls->output == o) apply_slide(ls);
+    }
+}
+
+void layer_set_hidden(struct Output* o, bool hidden) {
+    o->slide_from = o->slide; // reversing mid-slide stays smooth
+    o->slide_hidden = hidden;
+    o->slide_start = animation_now_ms();
+    o->sliding = true;
+
+    apply_slide_output(o);
+    wlr_output_schedule_frame(o->wlr_output);
+}
+
+void layer_slide_tick(struct Output* o) {
+    if (!o->sliding) return;
+
+    const double dur = (double)wm.animations.duration_move;
+    const double t =
+        dur > 0.0 ? (double)(animation_now_ms() - o->slide_start) / dur : 1.0;
+
+    const double to = o->slide_hidden ? 1.0 : 0.0;
+
+    o->sliding = t < 1.0;
+    o->slide = o->sliding
+                 ? o->slide_from
+                       + (to - o->slide_from) * animation_ease(t, ANIM_MOVE)
+                 : to;
+
+    apply_slide_output(o);
+
+    if (o->sliding) wlr_output_schedule_frame(o->wlr_output);
+}
+
 static void arrange_layer_surface(struct LayerSurface* ls) {
     struct wlr_layer_surface_v1* layer = ls->layer_surface;
     struct Output* o = ls->output;
@@ -235,7 +317,9 @@ static void arrange_layer_surface(struct LayerSurface* ls) {
     if (box.width < 1) box.width = 1;
     if (box.height < 1) box.height = 1;
 
-    wlr_scene_node_set_position(&ls->scene_tree->node, box.x, box.y);
+    ls->rest_x = box.x;
+    ls->rest_y = box.y;
+    apply_slide(ls); // sets the node position
 
     int px = 0, py = 0;
     wlr_scene_node_coords(&server.popup_tree->node, &px, &py);
@@ -267,6 +351,7 @@ static void focus_layer_surface(struct LayerSurface* ls) {
     if (kb == NULL) return;
 
     seat_resize_mode_cancel();
+    seat_clear_focus();
 
     wlr_seat_keyboard_notify_enter(
         server.seat, ls->layer_surface->surface, kb->keycodes, kb->num_keycodes,

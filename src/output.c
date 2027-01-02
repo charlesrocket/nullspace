@@ -191,6 +191,7 @@ static void output_handle_frame(struct wl_listener* l, void* data) {
     }
 
     if (server.overview_active) overview_tick();
+    layer_slide_tick(out);
 
     wm_animation_tick_all();
 
@@ -396,6 +397,7 @@ void output_create(struct wlr_output* wlr_output) {
 
 void output_destroy(struct Output* out) {
     if (out->removed) return;
+    overview_output_destroy(out);
     out->removed = true;
     output_reassign_windows(out);
 

@@ -27,13 +27,17 @@ struct LayerSurface {
     struct wl_listener destroy;
     struct wl_listener new_popup;
 
-    uint32_t last_w, last_h;
+    uint32_t last_w, last_h, slide_edge;
+    int32_t rest_x, rest_y; // arranged position
+
     bool configured;
     bool mapped;
 };
 
+void layer_rearrange_output(struct Output* o);
+void layer_set_hidden(struct Output* o, bool hidden);
+void layer_slide_tick(struct Output* o);
 void layer_handle_new_surface(struct wl_listener* listener, void* data);
+
 struct LayerSurface* layer_surface_from_wlr_surface(struct wlr_surface* surface
 );
-
-void layer_rearrange_output(struct Output* o);

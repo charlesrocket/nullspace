@@ -18,11 +18,14 @@ struct Output {
     struct wl_listener frame, request_state, destroy;
     struct WallpaperOutput* wallpaper;
 
+    double slide, slide_from; // 0 = shown, 1 = off-screen
+    int64_t slide_start;
     int32_t width, height, pos_x, pos_y, area_x, area_y, area_width,
         area_height;
 
     int current_space;
-    bool space_urgent[SPACE_COUNT], area_set, removed, lock_blanked;
+    bool space_urgent[SPACE_COUNT], area_set, removed, lock_blanked,
+        slide_hidden, sliding;
 };
 
 void output_create(struct wlr_output* wlr_output);
