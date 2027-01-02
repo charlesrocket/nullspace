@@ -2,6 +2,46 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.1] - 2027-01-02
+
+### Bug Fixes
+
+- Adjust blur for light mode
+- Replace arrival/departure sequence
+- Guard `text` size
+- Fix `fmt_double()` check
+- Correct `check_constraint_region()` referencing
+- Use consistent `Layout`
+- Reorder layouts
+- Drop redundant copy/default pattern
+- Sync zoom animations
+- Fix xwayland destroy
+- Interpolate tiled client
+- Update `maximized` call
+- Handle font color keys
+- Rearrange surfaces
+- Use per-output state broadcast
+- Fix post-resize decorations
+- Update client buffer size
+- Update `headless_size()`
+- Set explicit types
+- Improve error handling
+- Improve string sanitization
+- Handle blur side effects
+- Animate exclusive zones
+
+### Operations
+
+- Add linter
+
+### Refactor
+
+- Define initial values
+- Move color check
+- Void returns
+- Fix missing inits
+- Fix `copy_sanitized` cast
+
 ## [0.4.0] - 2026-12-17
 
 ### Bug Fixes
